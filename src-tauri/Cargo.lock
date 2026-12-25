@@ -378,7 +378,6 @@ dependencies = [
  "crc32fast",
  "keyring",
  "notify",
- "reqwest",
  "rfd",
  "rusqlite",
  "rustix",
