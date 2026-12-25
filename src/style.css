@@ -244,17 +244,51 @@ nav {
   gap: 4px;
   flex: 1;
 }
-nav button {
+nav > button {
   padding: 12px 15px;
   justify-content: flex-start;
   color: var(--muted);
   font-size: 15px;
   gap: 14px;
 }
-nav button:last-child {
+nav > button:last-child,
+.update-notice {
   margin-top: auto;
 }
-nav button:hover,
+.update-notice + button:last-child {
+  margin-top: 0;
+}
+.update-notice {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 9px 10px;
+  margin-bottom: 4px;
+}
+.update-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.update-heading button {
+  padding: 4px;
+  color: var(--muted);
+}
+.update-heading svg {
+  font-size: 14px;
+}
+.update-notice small {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.update-notice .install-update {
+  width: 100%;
+  padding: 6px;
+  margin-top: 7px;
+  font-size: 12px;
+}
+nav > button:hover,
 footer button:hover {
   background: var(--paper);
   color: var(--ink);
@@ -648,7 +682,7 @@ summary {
     flex-direction: row;
     overflow: auto;
   }
-  nav button {
+  nav > button {
     white-space: nowrap;
   }
   footer {

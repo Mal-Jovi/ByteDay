@@ -45,7 +45,7 @@ Install the signing identity in the current user's certificate store with access
 
 ## In-app updates from GitHub Releases
 
-In a desktop release, choose **Settings → Check for updates**. ByteDay shows the available version and asks before installing and restarting. The planner database stays in the existing application data directory. Install an updater-enabled build manually once to bootstrap this flow.
+Desktop releases check for an update once at launch. The sidebar offers **Install and relaunch** above Settings when a newer version is available. Dismissing the tile hides that version across launches. **Settings → Check for updates** remains available. ByteDay shows the available version and asks before installing and restarting. The planner database stays in the existing application data directory. Install an updater-enabled build manually once to bootstrap this flow.
 
 Keep a backup of the updater signing key in a secure location. Its public half is in the Tauri configuration. Set the `TAURI_SIGNING_PRIVATE_KEY` Actions secret in the `updater-signing` environment to the private key file contents. This environment permits deployment from `v*` tags only. Only the release workflow needs it. Update the versions in Cargo, Tauri and npm (including their lockfiles), commit, then push a matching tag such as `v0.1.2`. The workflow assembles the Apple Silicon, Intel Mac and Windows x64 packages in a draft, checks the platform entries and publishes the release. The ordinary validation builds do not use the signing key. Updater signatures authenticate in-app downloads. Developer ID signing, Apple notarization and Windows code signing for installer distribution require the platform credentials described above.
 
