@@ -22,6 +22,13 @@ fn asset_url(id: u64) -> Result<tauri::Url> {
     Ok(format!("{RELEASE_API}/assets/{id}").parse()?)
 }
 
+fn release_client() -> reqwest::Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .user_agent("ByteDay updater")
+        .timeout(Duration::from_secs(30))
+        .build()
+}
+
 async fn available(app: &AppHandle) -> Result<Option<Update>> {
     let builder = app.updater_builder().timeout(Duration::from_secs(30));
     let Ok(token) = std::env::var("BYTEDAY_UPDATE_TOKEN") else {
@@ -30,11 +37,7 @@ async fn available(app: &AppHandle) -> Result<Option<Update>> {
 
     // Private testing is opt-in. Only send the tester's credential to the
     // fixed GitHub repository API, including when downloading the payload.
-    let client = reqwest::Client::builder()
-        .user_agent("ByteDay updater")
-        .timeout(Duration::from_secs(30))
-        .build()?;
-    let response = client
+    let response = release_client()?
         .get(format!("{RELEASE_API}/latest"))
         .bearer_auth(&token)
         .send()
@@ -89,4 +92,9 @@ pub async fn install_update(app: AppHandle, version: String) -> Result<(), Strin
         .await
         .map_err(|err| format!("Could not install the update: {err}"))?;
     app.restart();
+}
+
+#[test]
+fn private_release_client_starts_before_the_updater() {
+    tauri::async_runtime::block_on(async { release_client().unwrap() });
 }
