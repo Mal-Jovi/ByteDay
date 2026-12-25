@@ -8,6 +8,7 @@ mod scan;
 mod sync;
 #[cfg(test)]
 mod tests;
+mod updates;
 mod worker;
 use anyhow::Result;
 use db::*;
@@ -196,6 +197,7 @@ fn main() {
     let mut context = tauri::generate_context!();
     configure_profile(context.config_mut(), DEVELOPMENT);
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let dir = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -205,7 +207,14 @@ fn main() {
             })?);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![state, save, action, recovery_key])
+        .invoke_handler(tauri::generate_handler![
+            state,
+            save,
+            action,
+            recovery_key,
+            updates::check_update,
+            updates::install_update
+        ])
         .build(context)
         .expect("Unable to launch ByteDay")
         .run(|app, event| {
