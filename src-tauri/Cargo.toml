@@ -1,6 +1,6 @@
 [package]
 name="byteday"
-version="0.1.0"
+version="0.1.1"
 edition="2021"
 [build-dependencies]
 tauri-build= { version = "2", features = [] }
@@ -19,6 +19,8 @@ rfd="0.15"
 tempfile="3"
 anyhow="1"
 chrono="0.4"
+tauri-plugin-updater = "2"
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["fs"] }

@@ -1,3 +1,4 @@
+import { Updates } from "./Updates";
 import { useState } from "react";
 import { Protection, type ProtectionMode } from "./Protection";
 import { confirmAction } from "./confirm";
@@ -130,6 +131,7 @@ export function Settings({ theme }: { theme: () => void }) {
           Switch theme
         </button>
       </div>
+      {native && !d.development && <Updates />}
       <h2>Synchronization</h2>
       <p>
         {d.folder || "Local only"}

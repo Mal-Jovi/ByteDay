@@ -42,3 +42,23 @@ Install a Developer ID Application certificate and private key in the login Keyc
 ### Windows
 
 Install the signing identity in the current user's certificate store with access to its private key. Supply `WINDOWS_CERTIFICATE_THUMBPRINT` and an HTTPS `WINDOWS_TIMESTAMP_URL` from the certificate provider. Tauri signs with SHA-256. The script checks the app and NSIS installers for valid timestamped signatures from that certificate. Use a clean bundle directory to avoid stale installers. See [Tauri Windows signing](https://v2.tauri.app/distribute/sign/windows/).
+
+## In-app updates from GitHub Releases
+
+In a desktop release, choose **Settings → Check for updates**. ByteDay shows the available version and asks before installing and restarting. The planner database stays in the existing application data directory. Install an updater-enabled build manually once to bootstrap this flow.
+
+Keep a backup of the updater signing key in a secure location. Its public half is in the Tauri configuration. Set the repository Actions secret `TAURI_SIGNING_PRIVATE_KEY` to the private key file contents. Only the release workflow needs it. Update the versions in Cargo, Tauri and npm (including their lockfiles), commit, then push a matching tag such as `v0.1.1`. The workflow assembles the Apple Silicon, Intel Mac and Windows x64 packages in a draft, checks the platform entries and publishes the release. The ordinary validation builds do not use the signing key. Updater signatures authenticate in-app downloads. Developer ID signing, Apple notarization and Windows code signing for installer distribution require the platform credentials described above.
+
+While the repo is private, launch the release build with `BYTEDAY_UPDATE_TOKEN` set to a personal fine-grained GitHub token restricted to **Mal-Jovi/ByteDay → Contents: Read-only**. Launch the executable directly from that shell so it inherits the variable. For example, on macOS with zsh:
+
+```sh
+read -rs 'BYTEDAY_UPDATE_TOKEN?Private update token: '
+echo
+export BYTEDAY_UPDATE_TOKEN
+/Applications/ByteDay.app/Contents/MacOS/ByteDay
+unset BYTEDAY_UPDATE_TOKEN
+```
+
+The app uses the token for the selected repository's release API. It does not save the token to planner data or preferences. The ordinary launch uses the public GitHub Releases URL. Once the repository and release are public, quit and launch normally. Existing updater-enabled installations can use the same feed and public signing key. To test an upgrade, start with an installed version below the published version.
+
+Before making the repository public, review release assets and Actions history for material intended only for private testers, and restrict who can edit release workflows and push version tags. Keep the private updater key in the secret store and your secure local backup. Revoke the tester token after private testing. Visibility alone does not require changing the public verification key.
