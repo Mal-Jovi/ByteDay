@@ -1,0 +1,205 @@
+import { useModal } from "./useModal";
+import { Conflict, SavedMerge } from "./Conflict";
+import { Trash, X } from "./icons";
+import { Row, titles, useApp, format } from "./store";
+import { useEditor } from "./useEditor";
+export function Editor({ row }: { row: Row }) {
+  const { of, today } = useApp();
+  const dialog = useModal();
+  const {
+    fields,
+    change,
+    writing,
+    deleting,
+    resolving,
+    setResolving,
+    status,
+    failure,
+    close,
+    discard,
+    remove,
+    conflict,
+    resolvedElsewhere,
+    live,
+    finish,
+    dirty,
+    canDelete,
+  } = useEditor(row);
+  const k = row.kind,
+    journal = k === "journal";
+  function notes(key: string, text: string) {
+    return (
+      <label>
+        {text}
+        <textarea
+          data-first-field={key === "wins" ? true : undefined}
+          rows={3}
+          value={fields[key] || ""}
+          onChange={(e) => change({ [key]: e.target.value })}
+        />
+      </label>
+    );
+  }
+  return (
+    <dialog
+      ref={dialog}
+      className={conflict ? "review" : undefined}
+      aria-labelledby="editor-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+    >
+      <div className="line">
+        <div className="eyebrow" id="editor-title">
+          {conflict
+            ? "Review conflict"
+            : journal
+              ? "Daily reflection · " + format(fields.date, true)
+              : (row.heads.length && !row.deleted ? "Edit " : "New ") +
+                titles[k]}
+        </div>
+        <button
+          aria-label="Close"
+          disabled={deleting || resolving}
+          onClick={close}
+        >
+          <X />
+        </button>
+      </div>
+      {conflict ? (
+        writing || deleting ? (
+          <p>Finishing save…</p>
+        ) : resolvedElsewhere ? (
+          <section>
+            <p>
+              This conflict has been resolved. Reopen the record to see the
+              current version.
+            </p>
+            {dirty && <p>{Object.values(fields).join("\n")}</p>}
+            <SavedMerge row={live} />
+          </section>
+        ) : (
+          <Conflict
+            key={live.id}
+            row={live}
+            draft={dirty ? fields : undefined}
+            onSaving={setResolving}
+            onResolved={finish}
+          />
+        )
+      ) : (
+        <fieldset className="editor-form" disabled={deleting}>
+          {journal ? (
+            <>
+              <h2>Daily reflection</h2>
+              {notes("wins", "What went well?")}
+              {notes("notes", "Where did you struggle?")}
+              {notes("next", "What will you do differently tomorrow?")}
+              <fieldset className="editor-form ratings">
+                <legend>Self-assessment</legend>
+                <div className="actions">
+                  {[1, 2, 3, 4, 5].map((i) => (
+                    <label key={i} className="inline">
+                      <input
+                        type="radio"
+                        name="rating"
+                        value={i}
+                        checked={fields.rating === String(i)}
+                        onChange={() => change({ rating: String(i) })}
+                      />
+                      {i}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            </>
+          ) : (
+            <>
+              <label>
+                Title
+                <input
+                  data-first-field
+                  value={fields.title || ""}
+                  onChange={(e) => change({ title: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                      // The dialog can close and restore focus before the
+                      // browser activates the newly focused opener.
+                      e.preventDefault();
+                      close();
+                    }
+                  }}
+                />
+              </label>
+              {["goal", "task", "milestone", "step"].includes(k) && (
+                <label>
+                  Target date
+                  <input
+                    type="date"
+                    value={fields.date || ""}
+                    onChange={(e) => change({ date: e.target.value })}
+                  />
+                </label>
+              )}
+              {["routine", "milestone", "task"].includes(k) && (
+                <label>
+                  Goal
+                  <select
+                    value={fields.goal || ""}
+                    onChange={(e) => change({ goal: e.target.value })}
+                  >
+                    <option value="">No goal</option>
+                    {of("goal").map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.fields.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {notes("notes", k === "goal" ? "Why does this matter?" : "Notes")}
+              {!["routine", "area"].includes(k) && (
+                <label className="inline">
+                  <input
+                    type="checkbox"
+                    checked={fields.done === "yes"}
+                    onChange={(e) =>
+                      change({
+                        done: e.target.checked ? "yes" : "no",
+                        completed: e.target.checked ? today : "",
+                      })
+                    }
+                  />
+                  Completed
+                </label>
+              )}
+            </>
+          )}
+          {failure && (
+            <p className="accent" role="alert">
+              {failure}
+            </p>
+          )}
+          <div className="actions">
+            {canDelete && (
+              <button className="accent" onClick={remove}>
+                <Trash />
+                Delete
+              </button>
+            )}
+            {failure && !writing && (
+              <button onClick={discard}>Discard changes</button>
+            )}
+            <small role="status" style={{ marginLeft: "auto" }}>
+              {status}
+            </small>
+            <button className="primary" onClick={close}>
+              Done
+            </button>
+          </div>
+        </fieldset>
+      )}
+    </dialog>
+  );
+}

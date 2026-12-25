@@ -1,0 +1,121 @@
+import { useEffect, useRef } from "react";
+
+// Draw the landscape at the panel's actual pixel density. Fixed seed keeps the
+// ridgelines and paper grain stable across theme changes and window resizes.
+export function Landscape({ dark = false }: { dark?: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const el = ref.current!,
+      ctx = el.getContext("2d")!;
+    const draw = () => {
+      const w = el.clientWidth,
+        h = el.clientHeight;
+      if (!w || !h) return;
+      const d = Math.min(2, devicePixelRatio);
+      el.width = w * d;
+      el.height = h * d;
+      ctx.scale(d, d);
+      let seed = 422;
+      const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const wide = w > h * 1.3;
+      const x = w * (wide ? 0.75 : 0.59),
+        y = h * (wide ? 0.44 : 0.427),
+        r = Math.min(w * 0.205, h * (wide ? 0.29 : 0.158));
+      ctx.fillStyle = dark ? "#292a26" : "#eae7dc";
+      ctx.fillRect(0, 0, w, h);
+      const line = (
+        color: string,
+        ax: number,
+        ay: number,
+        bx: number,
+        by: number,
+      ) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 0.65;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+      };
+      const ink = dark ? "#ffffff55" : "#393d3555";
+      for (const a of [1.27, 1.31, 1.84]) {
+        ctx.beginPath();
+        ctx.arc(x, y, r * a, 0, 7);
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
+      }
+      line(ink, x, y - r * 2.1, x, h);
+      line(ink, 0, y, w, y);
+      for (let i = 0; i < 144; i++) {
+        const a = (Math.PI * i) / 72,
+          l = i % 6 ? 1.3 : 1.34;
+        line(
+          ink,
+          x + Math.cos(a) * r * 1.27,
+          y + Math.sin(a) * r * 1.27,
+          x + Math.cos(a) * r * l,
+          y + Math.sin(a) * r * l,
+        );
+      }
+      for (const [dx, dy] of [
+        [-1.84, 0],
+        [1.84, 0],
+        [0, -1.84],
+        [-1.2, -1.39],
+        [1.2, -1.39],
+      ]) {
+        line(ink, x + dx * r - 5, y + dy * r, x + dx * r + 5, y + dy * r);
+        line(ink, x + dx * r, y + dy * r - 5, x + dx * r, y + dy * r + 5);
+      }
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, 7);
+      ctx.clip();
+      ctx.fillStyle = "#e25430";
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      ctx.fillStyle = dark ? "#292a26" : "#eae7dc";
+      for (let i = 0; i < 19; i++)
+        ctx.fillRect(
+          x - r,
+          y + r * (0.02 + i * 0.053),
+          2 * r,
+          0.55 + i * r * 0.0018,
+        );
+      ctx.restore();
+      const colors = dark
+        ? ["#636359", "#525349", "#41443d", "#363933", "#272b27", "#171a17"]
+        : ["#c8c6b9", "#aaada1", "#898f84", "#676e64", "#414a43", "#252c29"];
+      colors.forEach((color, i) => {
+        const points = [...Array(2048)].map(() => random() - 0.5);
+        const noise = (t: number) =>
+          points[Math.floor(t)] * (1 - (t % 1)) +
+          points[Math.floor(t) + 1] * (t % 1);
+        ctx.fillStyle = color;
+        for (let j = 0; j < w * d; j++) {
+          const u = j / (w * d);
+          let v =
+            0.565 +
+            i * 0.081 +
+            0.058 * Math.sin(5 * u + i * 4) +
+            0.033 * Math.cos(u * 10 - i * 2) +
+            (i % 2 ? 1 : -1) * 0.14 * (u - 0.5);
+          for (let k = 0; k < 9; k++)
+            v += noise(u * 4 * 2 ** k) * 0.116 * 0.57 ** k;
+          const top = h * v;
+          ctx.fillRect(j / d, top, 1 / d, h);
+        }
+      });
+      const img = ctx.getImageData(0, 0, el.width, el.height);
+      for (let j = 0; j < img.data.length; j += 4) {
+        const grain = (random() - 0.5) * (img.data[j] < 160 ? 29 : 16);
+        for (let k = 0; k < 3; k++) img.data[j + k] += grain;
+      }
+      ctx.putImageData(img, 0, 0);
+    };
+    const observer = new ResizeObserver(draw);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [dark]);
+  return <canvas aria-hidden ref={ref} />;
+}

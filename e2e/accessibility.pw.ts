@@ -1,0 +1,276 @@
+import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+async function audit(page: Page) {
+  const report = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  expect(
+    report.violations.map((v) => ({
+      rule: v.id,
+      nodes: v.nodes.map((n) => [n.target, n.failureSummary]),
+    })),
+  ).toEqual([]);
+}
+test("keyboard entry, chart progress, modal focus and rating selection", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await expect(
+    page.getByText(/database and drafts|Browser preview/),
+  ).toBeVisible();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: /Continue locally/ }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await button("Goals").press("Enter");
+  await button("New goal").press("Enter");
+  const title = page.getByRole("textbox", { name: "Title" });
+  await expect(page.getByRole("dialog", { name: "New goal" })).toBeVisible();
+  await expect(title).toBeFocused();
+  await page.keyboard.type("Evening walk");
+  await page.keyboard.press("Enter");
+  await expect(button("New goal")).toBeFocused();
+  await expect(
+    page.getByRole("progressbar", { name: "Evening walk progress" }),
+  ).toHaveAttribute("aria-valuetext", "0 of 64 actions completed");
+  await button("Open planning tree for Evening walk").press("Enter");
+  await expect(
+    page.getByRole("group", { name: "Planning tree" }).getByRole("button"),
+  ).toHaveCount(81);
+  await button("Journal").press("Enter");
+  await button("Reflect").press("Enter");
+  await expect(
+    page.getByRole("dialog", { name: /Daily reflection/ }),
+  ).toBeVisible();
+  await expect(page.getByLabel("What went well?")).toBeFocused();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
+  await expect(page.getByRole("radio", { name: "1" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("radio", { name: "2" })).toBeChecked();
+  await audit(page);
+  await page.keyboard.press("Escape");
+  await expect(button("Reflect")).toBeFocused();
+  await button("Reflect").press("Enter");
+  await expect(page.getByRole("radio", { name: "2" })).toBeChecked();
+});
+test("accessible launch, navigation and settings in both themes", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: /Welcome/ })).toBeVisible();
+  await audit(page);
+  await page.getByRole("button", { name: /Continue locally/ }).click();
+  const nav = page.getByRole("navigation");
+  for (const name of [
+    "Overview",
+    "Goals",
+    "Goal grid",
+    "Daily plan",
+    "Journal",
+    "Progress",
+    "Settings",
+  ]) {
+    await nav.getByRole("button", { name, exact: true }).click();
+    await audit(page);
+  }
+  await page.getByRole("button", { name: "Switch theme" }).first().click();
+  await audit(page);
+});
+
+test("the tree has one tab stop, navigates across squares and edits linked areas", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.getByRole("button", { name: /Continue locally/ }).click();
+  await button("Goals").click();
+  for (const name of ["First", "Second"]) {
+    await button("New goal").click();
+    await page.getByRole("textbox", { name: "Title" }).fill(name);
+    await button("Done").click();
+  }
+  await button("Open planning tree for First").click();
+  const tree = page.getByRole("group", { name: "Planning tree" });
+  const cell = (index: number) =>
+    tree.locator('[data-position="' + index + '"]');
+  await expect(tree.locator('[tabindex="0"]')).toHaveCount(1);
+  await button("Center goal").focus();
+  await page.keyboard.press("Tab");
+  await expect(cell(40)).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(cell(39)).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(cell(38)).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(cell(36)).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(cell(36)).toBeFocused();
+  await page.keyboard.press("Control+End");
+  await expect(cell(80)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(cell(80)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(cell(40)).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowLeft");
+  await expect(cell(30)).toBeFocused();
+  await page.keyboard.press("Enter");
+  const title = page.getByRole("textbox", { name: "Title" });
+  await title.fill("Mobility");
+  await title.press("Enter");
+  await expect(cell(30)).toBeFocused();
+  await expect(cell(10)).toHaveText("Mobility");
+  await button("Center goal").click();
+  await page.getByLabel("Jump to area").selectOption("0");
+  await expect(cell(10)).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Space");
+  await title.fill("Morning walk");
+  await page.getByLabel("Completed").check();
+  await button("Done").click();
+  await expect(cell(11)).toBeFocused();
+  await expect(page.getByText("1 / 8 actions")).toBeVisible();
+  await audit(page);
+  await page
+    .getByRole("combobox", { name: "Goal", exact: true })
+    .selectOption({ label: "Second" });
+  await expect(cell(40)).toHaveAttribute("tabindex", "0");
+  await expect(cell(10)).toHaveText("Area 1");
+});
+
+test("weekly history excludes pre-start days and drills down from a longer period", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 840, height: 620 });
+  await page.goto("/");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.getByRole("button", { name: /Continue locally/ }).click();
+  await button("Daily plan").click();
+  await button("Add routine").click();
+  await page.getByRole("textbox", { name: "Title" }).fill("Read");
+  await button("Done").click();
+  await button("Progress").click();
+  const panel = await page.locator(".scroll").boundingBox();
+  expect(panel?.width).toBeGreaterThan(600);
+  expect(panel?.y).toBe(0);
+  const log = page.getByRole("button", { name: /^Read \d{4}-/ });
+  await expect(log).toHaveCount(1);
+  await expect(page.getByText("0/1")).toBeVisible();
+  await log.click();
+  await expect(page.getByText("1/1")).toBeVisible();
+  await expect(page.getByText("100%")).toBeVisible();
+  await button("Previous week").click();
+  await expect(log).toHaveCount(0);
+  await expect(page.getByText("No eligible days")).toBeVisible();
+  await button("Next week").click();
+  await page.getByLabel("Reporting period").selectOption("12");
+  const week = page.getByRole("button", { name: /Review week ending/ });
+  await expect(week).toHaveCount(12);
+  await audit(page);
+  await week.first().click();
+  await expect(page.getByText("No eligible days")).toBeVisible();
+  await button("Today").click();
+  await expect(log).toHaveAttribute("aria-pressed", "true");
+  await log.click();
+  await expect(page.getByText("0/1")).toBeVisible();
+  await button("Switch theme").click();
+  await audit(page);
+});
+
+test("conflict review combines fields without committing until save", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const task = {
+      kind: "task",
+      id: "test-task",
+      created: 1,
+      deleted: false,
+      fields: { title: "Morning", notes: "Run" },
+      heads: ["a", "b"],
+      conflicts: ["title", "notes"],
+      versions: ["a", "b"].map((id, i) => ({
+        id,
+        modified: 1,
+        device: id,
+        deleted: false,
+        fields: { title: i ? "Evening" : "Morning", notes: i ? "Read" : "Run" },
+      })),
+    };
+    localStorage.setItem(
+      "byteday:preview",
+      JSON.stringify({ rows: [task], ready: true }),
+    );
+  });
+  await page.goto("/");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Morning").click();
+  await button("Use title from version 2").click();
+  await button("Use notes from version 1").click();
+  await expect(
+    page.getByRole("textbox", { name: "title", exact: true }),
+  ).toHaveValue("Evening");
+  await expect(
+    page.getByRole("textbox", { name: "notes", exact: true }),
+  ).toHaveValue("Run");
+  await audit(page);
+  await button("Save merged record").click();
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await button("Evening").click();
+  await expect(
+    page.getByRole("textbox", { name: "Notes", exact: true }),
+  ).toHaveValue("Run");
+});
+
+test("daily plan excludes future routines and sends disputed logs to review", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const row = {
+      kind: "routine",
+      id: "future",
+      fields: { title: "Future walk", start: "2999-01-01" },
+      heads: ["a"],
+      deleted: false,
+      created: 1,
+      versions: [],
+      conflicts: [],
+    };
+    const disputed = {
+      ...row,
+      id: "review",
+      fields: { title: "Stretch", start: "2000-01-01" },
+      heads: ["a", "b"],
+      conflicts: ["title"],
+      versions: ["a", "b"].map((id) => ({
+        id,
+        device: id,
+        modified: 1,
+        fields: { title: id },
+        deleted: false,
+      })),
+    };
+    localStorage.setItem(
+      "byteday:preview",
+      JSON.stringify({ ready: true, rows: [row, disputed] }),
+    );
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Daily plan", exact: true }).click();
+  await expect(
+    page.getByRole("checkbox", { name: "Future walk" }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Review Stretch" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Review conflict" }),
+  ).toBeVisible();
+});

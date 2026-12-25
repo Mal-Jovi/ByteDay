@@ -1,0 +1,36 @@
+# Dependencies, build output and test coverage
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+/src-tauri/target/
+/src-tauri/gen/
+
+# Local configuration and signing secrets
+.env
+.env.*
+!.env.example
+*.key
+*.p12
+*.pfx
+
+# Local planner data, SQLite sidecars and default exports
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+ByteDay.json
+*.workspace
+.byteday-*
+
+# Logs, editor files and OS metadata
+*.log
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local browser verification
+/test-results/
+/playwright-report/

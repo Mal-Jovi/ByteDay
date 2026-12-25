@@ -1,0 +1,216 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod checkpoint;
+mod db;
+mod model;
+mod privacy;
+mod publication;
+mod scan;
+mod sync;
+#[cfg(test)]
+mod tests;
+mod worker;
+use anyhow::Result;
+use db::*;
+use model::*;
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+use tauri::{Emitter, Manager, State};
+use worker::{Phase, Status, Worker};
+
+struct App {
+    path: PathBuf,
+    worker: Worker,
+}
+
+impl App {
+    fn start(path: PathBuf, notify: impl Fn() + Send + 'static) -> Result<Self> {
+        let worker = Worker::start(open(&path)?, notify)?;
+        Ok(Self { path, worker })
+    }
+}
+
+#[derive(serde::Serialize)]
+struct Snapshot {
+    development: bool,
+    ready: bool,
+    encrypted: bool,
+    folder: String,
+    last: String,
+    error: String,
+    phase: Phase,
+    pending: i64,
+    cursor: i64,
+    reset: bool,
+    rows: Vec<Row>,
+}
+fn snapshot(path: &Path, status: &Status, since: Option<i64>) -> Result<Snapshot> {
+    let mut conn = connect(path)?;
+    let c = conn.transaction()?;
+    let cursor = cursor(&c)?;
+    let reset = since.is_none_or(|n| n < 0 || n > cursor);
+    let (rows, checkpoint_needed) = match since {
+        Some(n) if n == cursor => (Vec::new(), false),
+        Some(n) if !reset => {
+            let history = changed_events(&c, n)?;
+            let mut rows: Vec<_> = groups(&history)
+                .into_values()
+                .filter_map(|g| view(g).0)
+                .collect();
+            rows.sort_by_key(|r| (r.created, r.id));
+            (rows, false)
+        }
+        _ => checkpoint::read(&c, cursor)?,
+    };
+    let folder = get(&c, "folder")?;
+    let last = get(&c, "last")?;
+    let pending = c.query_row("SELECT count(*) FROM events WHERE sent=0", [], |r| r.get(0))?;
+    let (phase, error) = status.read(&c, &folder, &last, pending)?;
+    let snapshot = Snapshot {
+        development: DEVELOPMENT,
+        ready: get(&c, "ready")? == "yes",
+        encrypted: get(&c, "encrypted")? == "yes",
+        folder,
+        last,
+        error,
+        phase,
+        pending,
+        cursor,
+        reset,
+        rows,
+    };
+    drop(c);
+    if checkpoint_needed {
+        // Failure to populate a cache must never prevent opening a planner.
+        let _ = checkpoint::store(&conn, cursor, &snapshot.rows);
+    }
+    Ok(snapshot)
+}
+#[tauri::command]
+async fn state(app: State<'_, App>, since: Option<i64>) -> Result<Snapshot, String> {
+    let path = app.path.clone();
+    let status = Arc::clone(&app.worker.status);
+    tauri::async_runtime::spawn_blocking(move || snapshot(&path, &status, since))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn save(app: State<'_, App>, input: Edit) -> Result<uuid::Uuid, String> {
+    let path = app.path.clone();
+    let id = tauri::async_runtime::spawn_blocking(move || edit(&mut connect(&path)?, input))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    app.worker.changed();
+    Ok(id)
+}
+fn operate(db: &Path, mode: &str, path: &Path) -> Result<()> {
+    let mut c = connect(db)?;
+    match mode {
+        "local" | "new" | "connect" => sync::configure(&mut c, mode, path),
+        "backup" | "export" | "restore" => sync::archive(&mut c, mode, path),
+        _ => anyhow::bail!("Unknown operation"),
+    }
+}
+#[tauri::command]
+fn recovery_key() -> Result<String, String> {
+    privacy::generate().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn action(
+    app: State<'_, App>,
+    mode: String,
+    recovery: Option<String>,
+) -> Result<bool, String> {
+    let recovery = zeroize::Zeroizing::new(recovery.unwrap_or_default());
+    let dialog = rfd::AsyncFileDialog::new();
+    let selected = match mode.as_str() {
+        "sync" => {
+            app.worker.request();
+            return Ok(true);
+        }
+        "local" => None,
+        "new" | "connect" | "secure" | "unlock" => dialog.pick_folder().await,
+        "restore" | "recover" => {
+            dialog
+                .add_filter("ByteDay backup", &["sqlite", "json"])
+                .pick_file()
+                .await
+        }
+        "backup" | "export" | "seal" => {
+            dialog
+                .set_file_name(if mode == "backup" {
+                    "ByteDay.sqlite"
+                } else if mode == "seal" {
+                    "ByteDay.encrypted.json"
+                } else {
+                    "ByteDay.json"
+                })
+                .save_file()
+                .await
+        }
+        _ => return Err("Unknown operation".into()),
+    };
+    if selected.is_none() && mode != "local" {
+        return Ok(false);
+    }
+    let path = selected.map(|f| f.path().to_owned()).unwrap_or_default();
+    let sync_needed = matches!(
+        mode.as_str(),
+        "local" | "new" | "connect" | "secure" | "unlock" | "restore" | "recover"
+    );
+    let db = app.path.clone();
+    tauri::async_runtime::spawn_blocking(move || -> Result<()> {
+        match mode.as_str() {
+            "secure" | "unlock" => sync::setup_folder(&mut connect(&db)?, &mode, &path, &recovery),
+            "seal" | "recover" => {
+                sync::archive_with_key(&mut connect(&db)?, &mode, &path, &recovery)
+            }
+            _ => operate(&db, &mode, &path),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| format!("{e:#}"))?;
+    if sync_needed {
+        app.worker.request();
+    }
+    Ok(true)
+}
+// Also isolate debug bundles and optimized builds launched by tauri dev.
+const DEVELOPMENT: bool = cfg!(debug_assertions) || tauri::is_dev();
+
+fn configure_profile(config: &mut tauri::Config, development: bool) {
+    if development {
+        config.identifier.push_str(".dev");
+        for window in &mut config.app.windows {
+            window.title.push_str(" (Development)");
+        }
+    }
+}
+
+fn main() {
+    let mut context = tauri::generate_context!();
+    configure_profile(context.config_mut(), DEVELOPMENT);
+    tauri::Builder::default()
+        .setup(|app| {
+            let dir = app.path().app_local_data_dir()?;
+            std::fs::create_dir_all(&dir)?;
+            let handle = app.handle().clone();
+            app.manage(App::start(dir.join("byteday.sqlite"), move || {
+                let _ = handle.emit("planner-changed", ());
+            })?);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![state, save, action, recovery_key])
+        .build(context)
+        .expect("Unable to launch ByteDay")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                app.state::<App>().worker.shutdown();
+            }
+        })
+}

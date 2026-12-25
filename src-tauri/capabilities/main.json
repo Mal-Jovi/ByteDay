@@ -1,0 +1,6 @@
+{
+  "identifier": "planner-notifications",
+  "description": "Receive local planner change notifications in the main window.",
+  "windows": ["main"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}
