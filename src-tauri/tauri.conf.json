@@ -36,6 +36,7 @@
   },
   "plugins": {
     "updater": {
+      "requireSignedVersion": true,
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENDNUYzM0YxNDQwMjcxMjQKUldRa2NRSkU4VE5mekE5d09wSE0vczBhNWZhQldYSXcvaTE4T1lOcVJFWi8yN0h1VXhucklTSy8K",
       "endpoints": [
         "https://github.com/Mal-Jovi/ByteDay/releases/latest/download/latest.json"

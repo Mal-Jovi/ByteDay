@@ -5,13 +5,21 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
 
 jobs:
+  validate:
+    uses: ./.github/workflows/desktop.yml
+    with:
+      signed_build_follows: true
+
   build:
+    needs: validate
+    permissions:
+      contents: write
     environment: updater-signing
     strategy:
       # The jobs add their platforms to the same draft latest.json.
@@ -52,16 +60,24 @@ jobs:
 
   publish:
     needs: build
-    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - name: Verify all downloads before publishing the release
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 24
+      - run: sudo apt-get update && sudo apt-get install -y minisign p7zip-full
+      - name: Verify signed updater packages before publishing
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release download "$GITHUB_REF_NAME" -p latest.json
-          gh release view "$GITHUB_REF_NAME" --json assets,isDraft > release-assets.json
-          node scripts/check-release.mjs latest.json release-assets.json "$GITHUB_REF_NAME"
+          set -euo pipefail
+          dir=$(mktemp -d)
+          gh release download "$GITHUB_REF_NAME" -D "$dir" -p latest.json -p '*.app.tar.gz' -p '*-setup.exe' -p '*.sig'
+          gh release view "$GITHUB_REF_NAME" --json assets,isDraft,tagName > "$dir/release.json"
+          node scripts/check-release.mjs "$dir" "$dir/release.json" "$GITHUB_REF_NAME"
           gh release edit "$GITHUB_REF_NAME" --draft=false
