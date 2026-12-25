@@ -1,3 +1,5 @@
+import { getVersion } from "@tauri-apps/api/app";
+import { version as previewVersion } from "../package.json";
 import { createRoot } from "react-dom/client";
 import { useState, useEffect } from "react";
 import {
@@ -38,6 +40,10 @@ const pages = {
 function App() {
   const planner = usePlanner();
   const { data, editing, error, report, issues, loaded, notice } = planner;
+  const [version, setVersion] = useState(native ? "" : previewVersion);
+  useEffect(() => {
+    if (native) getVersion().then(setVersion).catch(() => {});
+  }, []);
   const [page, show] = useState<Route>("Overview");
   const [goal, select] = useState("");
   const [dark, set] = useState(
@@ -99,16 +105,17 @@ function App() {
               })}
             </nav>
             <footer>
-              <button onClick={() => go("Settings")}>
+              <button className="sync-status" onClick={() => go("Settings")}>
                 <Status />
                 <span>
-                  {status}
+                  <span>{status}</span>
                   {issues.length > 0 && (
                     <small>
                       {issues.length}{" "}
                       {issues.length === 1 ? "conflict" : "conflicts"}
                     </small>
                   )}
+                  {version && <small className="app-version">v{version}</small>}
                 </span>
               </button>
               <button aria-label="Switch theme" onClick={theme}>
