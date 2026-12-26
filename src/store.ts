@@ -199,7 +199,18 @@ export function usePlanner() {
   );
   const find = (r: Row) => byId.get(r.id) ?? r;
   const of = (kind: Kind) => rows.filter((r) => r.kind === kind);
-  const today = date();
+  const [today, setToday] = useState(() => date());
+  useEffect(() => {
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    const updateDay = () => setToday(date());
+    const timer = window.setTimeout(updateDay, midnight.getTime() - Date.now());
+    window.addEventListener("focus", updateDay);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", updateDay);
+    };
+  }, [today]);
   function toggle(r: Row, day = today) {
     if (r.conflicts.length) return edit(r);
     if (r.kind === "routine" && !eligible(r, day, today)) return;

@@ -41,7 +41,19 @@ test("keyboard entry, chart progress, modal focus and rating selection", async (
   await expect(
     page.getByRole("group", { name: "Planning tree" }).getByRole("button"),
   ).toHaveCount(81);
-  await button("Journal").press("Enter");
+  await button("Today").click();
+  await button("New task").click();
+  await title.fill("Walk home");
+  const editorGoal = page.getByRole("combobox", { name: "Goal", exact: true });
+  await editorGoal.click();
+  await page.getByRole("option", { name: "Evening walk" }).click();
+  await expect(editorGoal).toHaveText("Evening walk");
+  await editorGoal.click();
+  await page.getByRole("option", { name: "No goal" }).click();
+  await expect(editorGoal).toHaveText("No goal");
+  await button("Done").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await button("Journal").click();
   await button("Write reflection").press("Enter");
   await expect(
     page.getByRole("dialog", { name: /Daily reflection/ }),
@@ -68,8 +80,8 @@ test("accessible launch, navigation and settings in both themes", async ({
   for (const name of [
     "Today",
     "Goals",
-    "Goal grid",
-    "Daily plan",
+    "Goal Grid",
+    "Daily Plan",
     "Journal",
     "Progress",
     "Settings",
@@ -99,7 +111,16 @@ test("the tree has one tab stop, navigates across squares and edits linked areas
   const cell = (index: number) =>
     tree.locator('[data-position="' + index + '"]');
   await expect(tree.locator('[tabindex="0"]')).toHaveCount(1);
-  await button("Center goal").focus();
+  const help = button("Goal Grid help");
+  await expect(help).toHaveAttribute("aria-expanded", "false");
+  await help.press("Enter");
+  await expect(page.getByText(/Name an area around the goal/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(help).toBeFocused();
+  await help.click();
+  await page.getByRole("heading", { name: "Goal Grid" }).click();
+  await expect(help).toHaveAttribute("aria-expanded", "false");
+  await button("Name your first area").focus();
   await page.keyboard.press("Tab");
   await expect(cell(40)).toBeFocused();
   await page.keyboard.press("ArrowLeft");
@@ -126,7 +147,12 @@ test("the tree has one tab stop, navigates across squares and edits linked areas
   await expect(cell(30)).toBeFocused();
   await expect(cell(10)).toHaveText("Mobility");
   await button("Center goal").click();
-  await page.getByLabel("Jump to area").selectOption("0");
+  await expect(
+    page.getByRole("combobox", { name: "Jump to area" }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowDown");
   await expect(cell(10)).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Space");
@@ -148,9 +174,8 @@ test("the tree has one tab stop, navigates across squares and edits linked areas
   await button("Full grid").click();
   await expect(cell(11)).toBeFocused();
   await audit(page);
-  await page
-    .getByRole("combobox", { name: "Goal", exact: true })
-    .selectOption({ label: "Second" });
+  await page.getByRole("combobox", { name: "Goal", exact: true }).click();
+  await page.getByRole("option", { name: "Second", exact: true }).click();
   await expect(cell(40)).toHaveAttribute("tabindex", "0");
   await expect(cell(10)).toHaveText("Area 1");
   await button("Today").click();
@@ -160,9 +185,8 @@ test("the tree has one tab stop, navigates across squares and edits linked areas
   await page.reload();
   await preview.click();
   await expect(cell(40)).toHaveText("Second");
-  await page
-    .getByLabel("Goal", { exact: true })
-    .selectOption({ label: "First" });
+  await page.getByLabel("Goal", { exact: true }).click();
+  await page.getByRole("option", { name: "First", exact: true }).click();
   await button("Today").click();
   await expect(preview).toContainText("First");
   await expect(preview).toContainText("1 of 2 actions complete");
@@ -190,7 +214,7 @@ test("weekly history excludes pre-start days and drills down from a longer perio
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await page.getByRole("button", { name: /Start on this device/ }).click();
-  await button("Daily plan").click();
+  await button("Daily Plan").click();
   await button("Add routine").click();
   await page.getByRole("textbox", { name: "Title" }).fill("Read");
   await button("Done").click();
@@ -212,7 +236,24 @@ test("weekly history excludes pre-start days and drills down from a longer perio
   await expect(log).toHaveCount(0);
   await expect(page.getByText("No eligible check-ins")).toBeVisible();
   await button("Next week").click();
-  await page.getByLabel("Reporting period").selectOption("12");
+  const period = page.getByRole("combobox", { name: "Reporting period" });
+  const trigger = await period.boundingBox();
+  await period.press("Enter");
+  await expect(page.getByRole("option")).toHaveText([
+    "Week",
+    "Month",
+    "Quarter",
+  ]);
+  const menu = await page.getByRole("listbox").boundingBox();
+  expect(menu!.y).toBeGreaterThanOrEqual(trigger!.y + trigger!.height);
+  await expect(
+    page.getByRole("option", { name: "Week", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(
+    page.getByRole("option", { name: "Quarter", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
   const week = page.getByRole("button", { name: /Review week ending/ });
   await expect(week).toHaveCount(12);
   await audit(page);
@@ -254,7 +295,7 @@ test("conflict review combines fields without committing until save", async ({
   await page.goto("/");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Daily plan").click();
+  await button("Daily Plan").click();
   await button("Morning").click();
   await button("Use title from version 2").click();
   await button("Use notes from version 1").click();
@@ -307,7 +348,7 @@ test("daily plan excludes future routines and sends disputed logs to review", as
     );
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Daily plan", exact: true }).click();
+  await page.getByRole("button", { name: "Daily Plan", exact: true }).click();
   await expect(
     page.getByRole("checkbox", { name: "Future walk" }),
   ).toBeDisabled();
@@ -358,7 +399,7 @@ test("Today prioritizes due work and Daily plan keeps every date group reachable
   await page.getByText("Completed tasks · 1").click();
   await expect(check("Return book")).toBeChecked();
   await check("Return book").click();
-  await page.getByRole("button", { name: "Daily plan", exact: true }).click();
+  await page.getByRole("button", { name: "Daily Plan", exact: true }).click();
   for (const name of ["Overdue", "Today", "Upcoming", "Unscheduled"])
     await expect(
       page.getByRole("heading", { name, exact: true }),
@@ -437,4 +478,56 @@ test("appearance follows System, persists overrides and fades for 750 ms", async
   await expect(
     page.getByRole("button", { name: "Restore history" }),
   ).toBeVisible();
+});
+
+test("calendar pill shows weekdays, four week buckets and actual month lengths", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(2026, 5, 16, 12));
+  await page.goto("/");
+  await page.getByRole("button", { name: /Start on this device/ }).click();
+  for (const [day, week, month, values] of [
+    ["2/7", "3/4", "6/12", [2026, 5, 16]],
+    ["1/7", "4/4", "8/12", [2020, 7, 31]],
+    ["4/7", "4/4", "2/12", [2024, 1, 29]],
+    ["2/7", "4/4", "6/12", [2026, 5, 30]],
+    ["1/7", "1/4", "2/12", [2021, 1, 1]],
+  ] as const) {
+    await page.clock.setFixedTime(
+      new Date(values[0], values[1], values[2], 12),
+    );
+    await page.reload();
+    for (const [label, fraction] of [
+      ["Day", day],
+      ["Week", week],
+      ["Month", month],
+    ]) {
+      const meter = page.getByRole("meter", { name: label, exact: true });
+      const [current, total] = fraction.split("/");
+      await expect(meter).toHaveAttribute("aria-valuenow", current);
+      await expect(meter.locator("i")).toHaveCount(Number(total));
+      await expect(meter.locator(".elapsed")).toHaveCount(Number(current));
+    }
+    const expand = page.getByRole("button", { name: "Expand calendar" });
+    await expand.press("Enter");
+    const detail = page.locator("#calendar-detail");
+    await expect(detail.locator(".weekday-squares span")).toHaveCount(7);
+    await expect(detail.locator(".month-day")).toHaveCount(
+      new Date(values[0], values[1] + 1, 0).getDate(),
+    );
+    await expect(detail.locator(".year-row")).toHaveCount(12);
+    await expect(detail.locator(".year-row").nth(1).locator("i")).toHaveCount(
+      new Date(values[0], 2, 0).getDate(),
+    );
+    await expect(detail.locator(".month-day[aria-current=date]")).toHaveText(
+      String(values[2]),
+    );
+    await detail.locator("h2").first().click();
+    await expect(expand).toHaveCount(0);
+    await page.getByRole("heading", { name: "Today." }).click();
+    await expect(expand).toHaveAttribute("aria-expanded", "false");
+    await expand.press("Enter");
+    await page.keyboard.press("Escape");
+    await expect(expand).toHaveAttribute("aria-expanded", "false");
+  }
 });

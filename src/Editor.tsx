@@ -1,3 +1,4 @@
+import { Dropdown } from "./Dropdown";
 import { useModal } from "./useModal";
 import { Conflict, SavedMerge } from "./Conflict";
 import { Trash, X } from "./icons";
@@ -149,17 +150,18 @@ export function Editor({ row }: { row: Row }) {
                   {["routine", "milestone", "task"].includes(k) && (
                     <label>
                       Goal
-                      <select
+                      <Dropdown
+                        label="Goal"
                         value={fields.goal || ""}
-                        onChange={(e) => change({ goal: e.target.value })}
-                      >
-                        <option value="">No goal</option>
-                        {of("goal").map((g) => (
-                          <option key={g.id} value={g.id}>
-                            {g.fields.title}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(goal) => change({ goal })}
+                        options={[
+                          { value: "", label: "No goal" },
+                          ...of("goal").map((g) => ({
+                            value: g.id,
+                            label: g.fields.title,
+                          })),
+                        ]}
+                      />
                     </label>
                   )}
                   {notes(

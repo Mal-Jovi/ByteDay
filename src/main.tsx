@@ -20,6 +20,7 @@ import {
 } from "./icons";
 import { Context, usePlanner, native } from "./store";
 import { syncLabel } from "./syncStatus";
+import { CalendarPill } from "./CalendarPill";
 import { DesktopFrame } from "./DesktopFrame";
 import { useTheme } from "./useTheme";
 import { UpdateProvider, UpdateNotice } from "./Updates";
@@ -32,10 +33,10 @@ import "@fontsource-variable/dm-sans";
 import "./style.css";
 const pages = {
   Today: SquaresFour,
-  Goals: Target,
-  "Goal grid": GridNine,
-  "Daily plan": CheckSquare,
+  "Daily Plan": CheckSquare,
   Journal: BookOpen,
+  Goals: Target,
+  "Goal Grid": GridNine,
   Progress: ChartBar,
   Settings: GearSix,
 };
@@ -134,27 +135,27 @@ function App() {
                 </button>
               </footer>
             </aside>
-            <div
-              className={page === "Today" ? "scroll today-view" : "scroll"}
-              key={page}
-            >
-              <section className="page">
-                {page === "Today" ? (
-                  <Today go={go} goal={goal} />
-                ) : page === "Goals" ? (
-                  <Goals go={go} />
-                ) : page === "Goal grid" ? (
-                  <Chart go={go} goal={goal} />
-                ) : page === "Daily plan" ? (
-                  <Plan />
-                ) : page === "Progress" ? (
-                  <Progress go={go} />
-                ) : page === "Journal" ? (
-                  <Journal />
-                ) : (
-                  <Settings appearance={appearance} choose={choose} />
-                )}
-              </section>
+            <div className="page-surface" data-page={page}>
+              <div className="scroll" key={page}>
+                <section className="page">
+                  {page === "Today" ? (
+                    <Today go={go} goal={goal} />
+                  ) : page === "Goals" ? (
+                    <Goals go={go} />
+                  ) : page === "Goal Grid" ? (
+                    <Chart go={go} goal={goal} />
+                  ) : page === "Daily Plan" ? (
+                    <Plan />
+                  ) : page === "Progress" ? (
+                    <Progress go={go} />
+                  ) : page === "Journal" ? (
+                    <Journal />
+                  ) : (
+                    <Settings appearance={appearance} choose={choose} />
+                  )}
+                </section>
+              </div>
+              <CalendarPill today={planner.today} />
             </div>
             {editing && <Editor row={editing} />}
           </main>
