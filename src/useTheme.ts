@@ -1,0 +1,49 @@
+import { useLayoutEffect, useState, useSyncExternalStore } from "react";
+
+export const appearances = ["system", "light", "dark"] as const;
+export type Appearance = (typeof appearances)[number];
+const systemQuery = "(prefers-color-scheme: dark)";
+
+function subscribe(change: () => void) {
+  const systemTheme = matchMedia(systemQuery);
+  systemTheme.addEventListener("change", change);
+  return () => systemTheme.removeEventListener("change", change);
+}
+
+export function useTheme() {
+  const [appearance, setAppearance] = useState<Appearance>(() => {
+    const saved = localStorage.getItem("byteday:theme");
+    return saved === "light" || saved === "dark" ? saved : "system";
+  });
+  const systemDark = useSyncExternalStore(
+    subscribe,
+    () => matchMedia(systemQuery).matches,
+  );
+  const dark = appearance === "system" ? systemDark : appearance === "dark";
+
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const next = dark ? "dark" : "light";
+    if (root.dataset.theme === next) return;
+    const animate =
+      root.hasAttribute("data-theme") &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    root.classList.toggle("theme-fade", animate);
+    root.dataset.theme = next;
+    if (!animate) return;
+    const timeout = window.setTimeout(
+      () => root.classList.remove("theme-fade"),
+      750,
+    );
+    return () => {
+      clearTimeout(timeout);
+      root.classList.remove("theme-fade");
+    };
+  }, [dark]);
+
+  function choose(next: Appearance) {
+    localStorage.setItem("byteday:theme", next);
+    setAppearance(next);
+  }
+  return { appearance, dark, choose };
+}

@@ -2,7 +2,15 @@ import { useEffect, useRef } from "react";
 
 // Draw the landscape at the panel's actual pixel density. Fixed seed keeps the
 // ridgelines and paper grain stable across theme changes and window resizes.
-export function Landscape({ dark = false }: { dark?: boolean }) {
+export function Landscape() {
+  return (
+    <>
+      <LandscapeLayer dark={false} />
+      <LandscapeLayer dark />
+    </>
+  );
+}
+function LandscapeLayer({ dark }: { dark: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const el = ref.current!,
@@ -117,5 +125,11 @@ export function Landscape({ dark = false }: { dark?: boolean }) {
     observer.observe(el);
     return () => observer.disconnect();
   }, [dark]);
-  return <canvas aria-hidden ref={ref} />;
+  return (
+    <canvas
+      className={dark ? "landscape-dark" : undefined}
+      aria-hidden
+      ref={ref}
+    />
+  );
 }

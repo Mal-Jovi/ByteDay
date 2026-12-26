@@ -20,17 +20,18 @@ import {
 } from "./icons";
 import { Context, usePlanner, native } from "./store";
 import { syncLabel } from "./syncStatus";
+import { DesktopFrame } from "./DesktopFrame";
+import { useTheme } from "./useTheme";
 import { UpdateProvider, UpdateNotice } from "./Updates";
 import { Brand, Welcome, Settings } from "./Workspace";
-import { Overview, Goals, Plan, Journal, Route, Go } from "./Planner";
+import { Today, Goals, Plan, Journal, Route, Go } from "./Planner";
 import { Chart } from "./Chart";
 import { Progress } from "./Progress";
 import { Editor } from "./Editor";
 import "@fontsource-variable/dm-sans";
-import "@fontsource/instrument-serif/latin.css";
 import "./style.css";
 const pages = {
-  Overview: SquaresFour,
+  Today: SquaresFour,
   Goals: Target,
   "Goal grid": GridNine,
   "Daily plan": CheckSquare,
@@ -48,24 +49,21 @@ function App() {
         .then(setVersion)
         .catch(() => {});
   }, []);
-  const [page, show] = useState<Route>("Overview");
+  const [page, show] = useState<Route>("Today");
   const [goal, select] = useState("");
-  const [dark, set] = useState(
-    localStorage["byteday:theme"]
-      ? localStorage["byteday:theme"] === "dark"
-      : matchMedia("(prefers-color-scheme: dark)").matches,
-  );
-  const theme = () => {
-    localStorage["byteday:theme"] = dark ? "light" : "dark";
-    set(!dark);
-  };
+  const goalKey = planner.draftKey + ":selected-goal";
+  useEffect(() => {
+    if (loaded) select(localStorage.getItem(goalKey) || "");
+  }, [loaded, goalKey]);
+  const { appearance, dark, choose } = useTheme();
+  const theme = () => choose(dark ? "light" : "dark");
   const go: Go = (route, id) => {
     show(route);
-    if (id) select(id);
+    if (id) {
+      select(id);
+      localStorage.setItem(goalKey, id);
+    }
   };
-  useEffect(() => {
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
-  }, [dark]);
   const status = native ? syncLabel(data) : "Browser preview";
   const Status =
     issues.length || data.error
@@ -85,7 +83,7 @@ function App() {
           </div>
         ) : !data.ready ? (
           <>
-            <Welcome dark={dark} />
+            <Welcome />
             <button
               className="switch"
               aria-label="Switch theme"
@@ -136,10 +134,13 @@ function App() {
                 </button>
               </footer>
             </aside>
-            <div className="scroll" key={page}>
+            <div
+              className={page === "Today" ? "scroll today-view" : "scroll"}
+              key={page}
+            >
               <section className="page">
-                {page === "Overview" ? (
-                  <Overview go={go} dark={dark} />
+                {page === "Today" ? (
+                  <Today go={go} goal={goal} />
                 ) : page === "Goals" ? (
                   <Goals go={go} />
                 ) : page === "Goal grid" ? (
@@ -151,13 +152,14 @@ function App() {
                 ) : page === "Journal" ? (
                   <Journal />
                 ) : (
-                  <Settings theme={theme} />
+                  <Settings appearance={appearance} choose={choose} />
                 )}
               </section>
             </div>
             {editing && <Editor row={editing} />}
           </main>
         )}
+        {native && <DesktopFrame report={report} />}
         {(error || notice) && (
           <button className="toast" onClick={() => report("")}>
             <span role={error ? "alert" : "status"}>{error || notice}</span>

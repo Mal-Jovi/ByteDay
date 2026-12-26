@@ -1,54 +1,71 @@
 import { expect, test, type Page } from "@playwright/test";
 
-async function desktop(page: Page, development = false) {
-  await page.addInitScript((development) => {
-    Object.assign(window, {
-      isTauri: true,
-      __TAURI_INTERNALS__: {
-        transformCallback: () => 1,
-        async invoke(command: string, args: { version?: string }) {
-          if (command === "plugin:app|version") return "1.0.0-test.1";
-          if (command === "state")
-            return {
-              ready: true,
-              development,
-              reset: true,
-              rows: [],
-              cursor: 0,
-              encrypted: false,
-              folder: "",
-              pending: 0,
-              phase: "local",
-              last: "",
-              error: "",
-            };
-          if (command === "check_update") {
-            sessionStorage.checks = String(
-              Number(sessionStorage.checks || 0) + 1,
-            );
-            if (sessionStorage.offer === "offline") throw Error("Offline");
-            if (sessionStorage.offer === "current") return null;
-            return sessionStorage.offer || "1.0.1";
-          }
-          if (command === "install_update") {
-            sessionStorage.install = args.version;
-            sessionStorage.attempts = String(
-              Number(sessionStorage.attempts || 0) + 1,
-            );
-            if (sessionStorage.hold) {
-              await new Promise<void>((resolve) =>
-                window.addEventListener("finish-install", () => resolve(), {
-                  once: true,
-                }),
-              );
-              return;
+async function desktop(page: Page, development = false, decorated = true) {
+  await page.addInitScript(
+    ({ development, decorated }) => {
+      Object.assign(window, {
+        isTauri: true,
+        __TAURI_INTERNALS__: {
+          metadata: { currentWindow: { label: "main" } },
+          transformCallback: () => 1,
+          async invoke(command: string, args: { version?: string }) {
+            if (command === "plugin:window|is_decorated") return decorated;
+            if (command === "plugin:window|is_maximized")
+              return sessionStorage.maximized === "yes";
+            if (command === "plugin:window|toggle_maximize") {
+              sessionStorage.maximized =
+                sessionStorage.maximized === "yes" ? "no" : "yes";
+              window.dispatchEvent(new Event("resize"));
             }
-            throw Error("Test download interrupted");
-          }
+            if (
+              command === "plugin:window|minimize" ||
+              command === "plugin:window|close"
+            )
+              sessionStorage.windowCommand = command;
+            if (command === "plugin:app|version") return "1.0.0-test.1";
+            if (command === "state")
+              return {
+                ready: true,
+                development,
+                reset: true,
+                rows: [],
+                cursor: 0,
+                encrypted: false,
+                folder: "",
+                pending: 0,
+                phase: "local",
+                last: "",
+                error: "",
+              };
+            if (command === "check_update") {
+              sessionStorage.checks = String(
+                Number(sessionStorage.checks || 0) + 1,
+              );
+              if (sessionStorage.offer === "offline") throw Error("Offline");
+              if (sessionStorage.offer === "current") return null;
+              return sessionStorage.offer || "1.0.1";
+            }
+            if (command === "install_update") {
+              sessionStorage.install = args.version;
+              sessionStorage.attempts = String(
+                Number(sessionStorage.attempts || 0) + 1,
+              );
+              if (sessionStorage.hold) {
+                await new Promise<void>((resolve) =>
+                  window.addEventListener("finish-install", () => resolve(), {
+                    once: true,
+                  }),
+                );
+                return;
+              }
+              throw Error("Test download interrupted");
+            }
+          },
         },
-      },
-    });
-  }, development);
+      });
+    },
+    { development, decorated },
+  );
   await page.goto("/");
 }
 
@@ -60,6 +77,9 @@ test("shows the launch offer above Settings and dismisses only that version", as
   const notice = page.getByRole("region", { name: "App update" });
   const settings = page.getByRole("button", { name: "Settings", exact: true });
   await expect(notice).toContainText("ByteDay 1.0.1");
+  await expect(
+    page.getByRole("group", { name: "Window controls" }),
+  ).toHaveCount(0);
   await expect(page.locator("footer .app-version")).toHaveText("v1.0.0-test.1");
   const tile = (await notice.boundingBox())!;
   const row = (await settings.boundingBox())!;
@@ -154,11 +174,11 @@ for (const mode of ["development", "browser"]) {
     if (mode === "development") await desktop(page, true);
     else {
       await page.goto("/");
-      await page.getByRole("button", { name: /Continue locally/ }).click();
+      await page.getByRole("button", { name: /Start on this device/ }).click();
     }
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await expect(
-      page.getByRole("heading", { name: "Synchronization" }),
+      page.getByRole("region", { name: "Workspace status" }),
     ).toBeVisible();
     await expect(page.getByRole("region", { name: "App update" })).toHaveCount(
       0,
@@ -169,3 +189,47 @@ for (const mode of ["development", "browser"]) {
     expect(await page.evaluate(() => sessionStorage.checks)).toBeUndefined();
   });
 }
+
+test("custom Windows controls operate across dialogs and sync icons align in both themes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 840, height: 620 });
+  await desktop(page, true, false);
+  const control = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await control("Maximize window").click();
+  await control("Restore window").press("Enter");
+  await expect(control("Maximize window")).toBeVisible();
+  for (let i = 0; i < 2; i++) {
+    const syncIcon = await page
+      .locator("footer .sync-status svg")
+      .boundingBox();
+    const themeIcon = await control("Switch theme")
+      .locator("svg")
+      .boundingBox();
+    expect(syncIcon).not.toBeNull();
+    expect(themeIcon).not.toBeNull();
+    expect(
+      Math.abs(
+        syncIcon!.y +
+          syncIcon!.height / 2 -
+          themeIcon!.y -
+          themeIcon!.height / 2,
+      ),
+    ).toBeLessThan(1);
+    await control("Switch theme").click();
+  }
+  await control("New task").click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Minimize window" })
+    .click();
+  expect(await page.evaluate(() => sessionStorage.windowCommand)).toBe(
+    "plugin:window|minimize",
+  );
+  await page.keyboard.press("Escape");
+  await control("Close window").click();
+  expect(await page.evaluate(() => sessionStorage.windowCommand)).toBe(
+    "plugin:window|close",
+  );
+});

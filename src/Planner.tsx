@@ -19,9 +19,10 @@ import {
   titles,
 } from "./store";
 import { eligible, routineStart } from "./history";
+import { ActiveGrid } from "./ActiveGrid";
 import { Landscape } from "./Landscape";
 export type Route =
-  | "Overview"
+  | "Today"
   | "Goals"
   | "Goal grid"
   | "Daily plan"
@@ -62,7 +63,11 @@ export function List({
   kind,
   items,
   goal,
+  heading,
+  allowAdd = true,
 }: {
+  heading?: string | false;
+  allowAdd?: boolean;
   kind: Kind;
   items: Row[];
   goal?: string;
@@ -77,14 +82,22 @@ export function List({
   });
   return (
     <section>
-      <div className="line">
-        <h2>{kind === "step" ? "Action steps" : titles[kind] + "s"}</h2>
-        <small>
-          {entries.filter((e) => e.complete).length} /{" "}
-          {entries.filter((e) => !e.future && !e.review).length}
-        </small>
-        {kind !== "step" && <Add kind={kind} small goal={goal} />}
-      </div>
+      {heading !== false && (
+        <div className="line">
+          <h2>
+            {heading ?? (kind === "step" ? "Action steps" : titles[kind] + "s")}
+          </h2>
+          {items.length > 0 && allowAdd && (
+            <small>
+              {entries.filter((e) => e.complete).length} /{" "}
+              {entries.filter((e) => !e.future && !e.review).length}
+            </small>
+          )}
+          {allowAdd && items.length > 0 && kind !== "step" && (
+            <Add kind={kind} small goal={goal} />
+          )}
+        </div>
+      )}
       {entries.map(({ row: r, complete, future, review }) => (
         <div className={"item " + (complete ? "finished" : "")} key={r.id}>
           {review ? (
@@ -117,12 +130,13 @@ export function List({
             <small
               className={!complete && r.fields.date < today ? "accent" : ""}
             >
+              {!complete && r.fields.date < today && "Overdue · "}
               {format(r.fields.date)}
             </small>
           )}
         </div>
       ))}
-      {!items.length && kind !== "step" && (
+      {allowAdd && !items.length && kind !== "step" && (
         <button
           className="empty"
           onClick={() =>
@@ -139,49 +153,69 @@ export function List({
           }
         >
           <Plus />
-          Add a {titles[kind]}
+          Add {titles[kind]}
         </button>
       )}
     </section>
   );
 }
-export function Overview({ go, dark }: { go: Go; dark: boolean }) {
+export function Today({ go, goal }: { go: Go; goal: string }) {
   const { of, today, edit, find } = useApp();
   const goals = of("goal").filter((g) => !done(g));
-  const tasks = of("task").filter(
-    (t) =>
-      !t.fields.date ||
-      t.fields.date === today ||
-      (!done(t) && t.fields.date < today),
-  );
+  const activeGoal = goals.find((g) => g.id === goal) || goals[0];
+  const tasks = of("task")
+    .filter(
+      (t) =>
+        t.fields.date &&
+        (t.fields.date === today ||
+          (t.fields.date < today &&
+            (!done(t) || t.conflicts.length || t.fields.completed === today))),
+    )
+    .sort(byDate);
+  const open = tasks.filter((t) => !done(t) || t.conflicts.length);
+  const completed = tasks.filter((t) => done(t) && !t.conflicts.length);
+  const routines = of("routine").filter((r) => eligible(r, today, today));
   const journal = find(fresh("journal", { date: today }, today));
   return (
     <>
-      <div className="line">
-        <h1>
-          Today<span>.</span>
-        </h1>
+      <div className="line today-heading">
+        <div>
+          <h1>
+            Today<span>.</span>
+          </h1>
+          <small>{format(today, true)}</small>
+        </div>
+        {activeGoal && (
+          <ActiveGrid
+            goal={activeGoal}
+            open={() => go("Goal grid", activeGoal.id)}
+          />
+        )}
         <Add kind="task" />
       </div>
-      <div className="panorama">
-        <Landscape dark={dark} />
-        <div>
-          <div className="eyebrow">{format(today, true)}</div>
-          <h2>{goals[0]?.fields.title || "Set your first goal"}</h2>
-          {goals.length ? (
-            <button onClick={() => go("Goal grid", goals[0].id)}>
-              View goal grid <ArrowUpRight />
-            </button>
-          ) : (
-            <button onClick={() => edit(fresh("goal"))}>
-              Create a goal <ArrowRight />
-            </button>
-          )}
-        </div>
+      <div className="panorama" aria-hidden="true">
+        <Landscape />
       </div>
-      <div className="columns">
-        <List kind="routine" items={of("routine")} />
-        <List kind="task" items={tasks} />
+      <div className="columns agenda">
+        <section>
+          <List
+            kind="task"
+            items={open}
+            heading="Today's tasks"
+            allowAdd={false}
+          />
+          {!open.length && (
+            <p>
+              {completed.length
+                ? "All of today’s tasks are complete."
+                : of("task").length
+                  ? "No tasks due today."
+                  : "Add your first task with New task."}
+            </p>
+          )}
+          <CompletedTasks items={completed} />
+        </section>
+        <List kind="routine" items={routines} />
       </div>
       <div className="line">
         <h2>Goal progress</h2>
@@ -193,10 +227,10 @@ export function Overview({ go, dark }: { go: Go; dark: boolean }) {
         <Goal key={g.id} g={g} go={go} />
       ))}
       {!goals.length && (
-        <p>
-          Add a goal to start your planning tree and track completed actions
-          here.
-        </p>
+        <button className="empty" onClick={() => edit(fresh("goal"))}>
+          <Plus />
+          Create a goal
+        </button>
       )}
       <button className="reflection" onClick={() => edit(journal)}>
         <PencilSimple />
@@ -208,9 +242,10 @@ export function Overview({ go, dark }: { go: Go; dark: boolean }) {
 }
 export function Goal({ g, go }: { g: Row; go: Go }) {
   const { of, edit } = useApp();
-  const count = of("step").filter(
-    (s) => s.fields.goal === g.id && !s.conflicts.length && done(s),
-  ).length;
+  const planned = of("step").filter(
+    (s) => s.fields.goal === g.id && !s.conflicts.length,
+  );
+  const count = planned.filter(done).length;
   return (
     <div className="item goal">
       <button className="name" onClick={() => edit(g)}>
@@ -220,11 +255,19 @@ export function Goal({ g, go }: { g: Row; go: Go }) {
       <small>{g.fields.date && format(g.fields.date)}</small>
       <progress
         value={count}
-        max={64}
+        max={planned.length || 1}
         aria-label={g.fields.title + " progress"}
-        aria-valuetext={count + " of 64 actions completed"}
+        aria-valuetext={
+          planned.length
+            ? count + " of " + planned.length + " planned actions complete"
+            : "No actions planned"
+        }
       />
-      <small>{count} / 64</small>
+      <small>
+        {planned.length
+          ? count + " / " + planned.length + " planned"
+          : "No actions planned"}
+      </small>
       <button
         title="Open planning tree"
         aria-label={"Open planning tree for " + g.fields.title}
@@ -259,18 +302,64 @@ export function Goals({ go }: { go: Go }) {
     </>
   );
 }
+function byDate(a: Row, b: Row) {
+  return (a.fields.date || "").localeCompare(b.fields.date || "");
+}
+function CompletedTasks({ items }: { items: Row[] }) {
+  if (!items.length) return null;
+  return (
+    <details className="completed-tasks">
+      <summary>Completed tasks · {items.length}</summary>
+      <List kind="task" heading={false} items={items} allowAdd={false} />
+    </details>
+  );
+}
 export function Plan() {
-  const { of } = useApp();
+  const { of, today } = useApp();
+  const tasks = of("task").sort(byDate);
+  const groups: Record<string, Row[]> = {
+    Overdue: [],
+    Today: [],
+    Upcoming: [],
+    Unscheduled: [],
+  };
+  const completed: Row[] = [];
+  for (const task of tasks) {
+    if (done(task) && !task.conflicts.length) {
+      completed.push(task);
+      continue;
+    }
+    const date = task.fields.date;
+    const group = !date
+      ? "Unscheduled"
+      : date === today
+        ? "Today"
+        : date < today
+          ? "Overdue"
+          : "Upcoming";
+    groups[group].push(task);
+  }
   return (
     <>
-      <h1>Daily plan</h1>
+      <div className="line">
+        <h1>Daily plan</h1>
+        <Add kind="task" />
+      </div>
+      {Object.entries(groups).map(
+        ([heading, items]) =>
+          items.length > 0 && (
+            <List
+              key={heading}
+              kind="task"
+              items={items}
+              heading={heading}
+              allowAdd={false}
+            />
+          ),
+      )}
+      {!tasks.length && <p>New tasks appear here by due date.</p>}
+      <CompletedTasks items={completed} />
       <List kind="routine" items={of("routine")} />
-      <List
-        kind="task"
-        items={of("task").sort((a, b) =>
-          (a.fields.date || "").localeCompare(b.fields.date || ""),
-        )}
-      />
       <List kind="milestone" items={of("milestone")} />
     </>
   );
@@ -278,6 +367,16 @@ export function Plan() {
 export function Journal() {
   const { of, edit, today, find } = useApp();
   const [day, choose] = useState(today);
+  const entries = of("journal").sort((a, b) =>
+    b.fields.date.localeCompare(a.fields.date),
+  );
+  const selected = entries.find((r) => r.fields.date === day);
+  const others = entries.filter((r) => r !== selected);
+  const prompts = [
+    ["wins", "What went well"],
+    ["notes", "What got in the way"],
+    ["next", "For tomorrow"],
+  ] as const;
   return (
     <>
       <div className="line">
@@ -288,36 +387,57 @@ export function Journal() {
           value={day}
           onChange={(e) => choose(e.target.value || today)}
         />
+      </div>
+      <section className="journal-day" aria-label="Selected day">
+        <h2>{format(day, true)}</h2>
+        {selected ? (
+          <>
+            {selected.fields.rating && (
+              <small>Self-assessment · {selected.fields.rating} / 5</small>
+            )}
+            {prompts.map(
+              ([key, label]) =>
+                selected.fields[key] && (
+                  <div className="journal-answer" key={key}>
+                    <strong>{label}</strong>
+                    <p>{selected.fields[key]}</p>
+                  </div>
+                ),
+            )}
+          </>
+        ) : (
+          <p>No reflection for this day yet.</p>
+        )}
         <button
           className="primary"
-          onClick={() => edit(find(fresh("journal", { date: day }, day)))}
+          onClick={() =>
+            edit(selected ?? find(fresh("journal", { date: day }, day)))
+          }
         >
           <PencilSimple />
-          Reflect
+          {selected?.conflicts.length
+            ? "Review conflict"
+            : selected
+              ? "Edit reflection"
+              : "Write reflection"}
         </button>
-      </div>
-      {!of("journal").length && (
-        <p>
-          Reflect on what went well, what got in the way, and what you’ll try
-          tomorrow.
-        </p>
-      )}
-      {of("journal")
-        .sort((a, b) => b.fields.date.localeCompare(a.fields.date))
-        .map((r) => (
-          <button className="entry" key={r.id} onClick={() => edit(r)}>
-            <h2>{format(r.fields.date, true)}</h2>
-            <small>
-              {r.fields.rating &&
-                "Self-assessment · " + r.fields.rating + " / 5"}
-            </small>
-            <p>
-              {[r.fields.wins, r.fields.notes, r.fields.next]
-                .filter(Boolean)
-                .join("\n")}
-            </p>
-          </button>
-        ))}
+      </section>
+      <h2>Past reflections</h2>
+      {others.length === 0 && <p>No other reflections yet.</p>}
+      {others.map((r) => (
+        <button
+          className="entry journal-preview"
+          key={r.id}
+          onClick={() => edit(r)}
+        >
+          <strong>{format(r.fields.date, true)}</strong>
+          {r.fields.rating && <small>{r.fields.rating} / 5</small>}
+          <span>
+            {prompts.map(([key]) => r.fields[key]?.trim()).find(Boolean) ||
+              (r.fields.rating ? "Rated reflection" : "No written reflection")}
+          </span>
+        </button>
+      ))}
     </>
   );
 }

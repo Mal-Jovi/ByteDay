@@ -196,6 +196,12 @@ fn configure_profile(config: &mut tauri::Config, development: bool) {
 fn main() {
     let mut context = tauri::generate_context!();
     configure_profile(context.config_mut(), DEVELOPMENT);
+    #[cfg(target_os = "windows")]
+    for window in &mut context.config_mut().app.windows {
+        if window.label == "main" {
+            window.decorations = false;
+        }
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
