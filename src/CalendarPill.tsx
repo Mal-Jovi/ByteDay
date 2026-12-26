@@ -60,6 +60,14 @@ export function CalendarPill({ today }: { today: string }) {
           if (e.key === "Escape") setExpanded(false);
         }}
       >
+        <svg
+          className="calendar-crest"
+          viewBox="0 0 72 10"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d="M-2 8.5 H1 C16 8.5 23 2.5 36 2.5 S56 8.5 71 8.5 H74 V13 H-2 Z" />
+        </svg>
         <button
           className="calendar-toggle"
           aria-label={expanded ? "Collapse calendar" : "Expand calendar"}

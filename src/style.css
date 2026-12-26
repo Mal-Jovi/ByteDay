@@ -1442,7 +1442,7 @@ input[type="radio"] {
 }
 .calendar-toggle {
   position: absolute;
-  top: -13px;
+  top: -11px;
   left: calc(50% - 20px);
   z-index: 1;
   width: 40px;
@@ -1451,19 +1451,16 @@ input[type="radio"] {
   padding: 0;
   color: var(--muted);
 }
-.calendar-pill::before {
-  content: "";
+.calendar-crest {
   position: absolute;
   pointer-events: none;
-  box-sizing: border-box;
-  bottom: 100%;
-  left: calc(50% - 20px);
-  width: 40px;
-  height: 13px;
-  border: 1px solid var(--edge);
-  border-bottom: 0;
-  border-radius: 22px 22px 0 0 / 15px 15px 0 0;
-  background: var(--panel);
+  bottom: calc(100% - 1px);
+  left: calc(50% - 36px);
+  width: 72px;
+  height: 10px;
+  overflow: hidden;
+  fill: var(--panel);
+  stroke: var(--edge);
 }
 .calendar-toggle:hover {
   background: transparent;
