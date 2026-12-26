@@ -24,8 +24,8 @@ import { Landscape } from "./Landscape";
 export type Route =
   | "Today"
   | "Goals"
-  | "Goal grid"
-  | "Daily plan"
+  | "Goal Grid"
+  | "Daily Plan"
   | "Journal"
   | "Progress"
   | "Settings";
@@ -188,7 +188,7 @@ export function Today({ go, goal }: { go: Go; goal: string }) {
         {activeGoal && (
           <ActiveGrid
             goal={activeGoal}
-            open={() => go("Goal grid", activeGoal.id)}
+            open={() => go("Goal Grid", activeGoal.id)}
           />
         )}
         <Add kind="task" />
@@ -271,7 +271,7 @@ export function Goal({ g, go }: { g: Row; go: Go }) {
       <button
         title="Open planning tree"
         aria-label={"Open planning tree for " + g.fields.title}
-        onClick={() => go("Goal grid", g.id)}
+        onClick={() => go("Goal Grid", g.id)}
       >
         <GridNine />
       </button>
@@ -342,7 +342,7 @@ export function Plan() {
   return (
     <>
       <div className="line">
-        <h1>Daily plan</h1>
+        <h1>Daily Plan</h1>
         <Add kind="task" />
       </div>
       {Object.entries(groups).map(

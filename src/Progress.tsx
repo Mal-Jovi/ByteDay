@@ -30,15 +30,18 @@ export function Progress({ go }: { go: Go }) {
     <>
       <div className="line">
         <h1>Progress</h1>
-        <select
-          aria-label="Reporting period"
-          value={weeks}
-          onChange={(e) => setWeeks(Number(e.target.value))}
-        >
-          <option value={1}>7 days</option>
-          <option value={4}>4 weeks</option>
-          <option value={12}>12 weeks</option>
-        </select>
+        <div className="period-select">
+          <select
+            aria-label="Reporting period"
+            value={weeks}
+            onChange={(e) => setWeeks(Number(e.target.value))}
+          >
+            <option value={1}>Week</option>
+            <option value={4}>Month</option>
+            <option value={12}>Quarter</option>
+          </select>
+          <CaretRight aria-hidden="true" />
+        </div>
       </div>
       <div className="line period">
         <strong aria-live="polite">

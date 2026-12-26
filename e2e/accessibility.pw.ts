@@ -68,8 +68,8 @@ test("accessible launch, navigation and settings in both themes", async ({
   for (const name of [
     "Today",
     "Goals",
-    "Goal grid",
-    "Daily plan",
+    "Goal Grid",
+    "Daily Plan",
     "Journal",
     "Progress",
     "Settings",
@@ -99,7 +99,7 @@ test("the tree has one tab stop, navigates across squares and edits linked areas
   const cell = (index: number) =>
     tree.locator('[data-position="' + index + '"]');
   await expect(tree.locator('[tabindex="0"]')).toHaveCount(1);
-  await button("Center goal").focus();
+  await button("Name your first area").focus();
   await page.keyboard.press("Tab");
   await expect(cell(40)).toBeFocused();
   await page.keyboard.press("ArrowLeft");
@@ -126,7 +126,12 @@ test("the tree has one tab stop, navigates across squares and edits linked areas
   await expect(cell(30)).toBeFocused();
   await expect(cell(10)).toHaveText("Mobility");
   await button("Center goal").click();
-  await page.getByLabel("Jump to area").selectOption("0");
+  await expect(
+    page.getByRole("combobox", { name: "Jump to area" }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowDown");
   await expect(cell(10)).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Space");
@@ -190,7 +195,7 @@ test("weekly history excludes pre-start days and drills down from a longer perio
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await page.getByRole("button", { name: /Start on this device/ }).click();
-  await button("Daily plan").click();
+  await button("Daily Plan").click();
   await button("Add routine").click();
   await page.getByRole("textbox", { name: "Title" }).fill("Read");
   await button("Done").click();
@@ -212,7 +217,9 @@ test("weekly history excludes pre-start days and drills down from a longer perio
   await expect(log).toHaveCount(0);
   await expect(page.getByText("No eligible check-ins")).toBeVisible();
   await button("Next week").click();
-  await page.getByLabel("Reporting period").selectOption("12");
+  const period = page.getByRole("combobox", { name: "Reporting period" });
+  await expect(period.locator("option")).toHaveText(["Week", "Month", "Quarter"]);
+  await period.selectOption({ label: "Quarter" });
   const week = page.getByRole("button", { name: /Review week ending/ });
   await expect(week).toHaveCount(12);
   await audit(page);
@@ -254,7 +261,7 @@ test("conflict review combines fields without committing until save", async ({
   await page.goto("/");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Daily plan").click();
+  await button("Daily Plan").click();
   await button("Morning").click();
   await button("Use title from version 2").click();
   await button("Use notes from version 1").click();
@@ -307,7 +314,7 @@ test("daily plan excludes future routines and sends disputed logs to review", as
     );
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Daily plan", exact: true }).click();
+  await page.getByRole("button", { name: "Daily Plan", exact: true }).click();
   await expect(
     page.getByRole("checkbox", { name: "Future walk" }),
   ).toBeDisabled();
@@ -358,7 +365,7 @@ test("Today prioritizes due work and Daily plan keeps every date group reachable
   await page.getByText("Completed tasks · 1").click();
   await expect(check("Return book")).toBeChecked();
   await check("Return book").click();
-  await page.getByRole("button", { name: "Daily plan", exact: true }).click();
+  await page.getByRole("button", { name: "Daily Plan", exact: true }).click();
   for (const name of ["Overdue", "Today", "Upcoming", "Unscheduled"])
     await expect(
       page.getByRole("heading", { name, exact: true }),

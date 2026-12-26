@@ -549,7 +549,7 @@ progress::-webkit-progress-value {
 .chart button {
   border-radius: 0;
   background: var(--paper);
-  height: clamp(56px, min(6.35vw, (100dvh - 262px) / 9), 102px);
+  height: 100%;
   font-size: 13px;
   line-height: 1.18;
   overflow: hidden;
@@ -786,8 +786,83 @@ input[type="radio"] {
   }
 }
 
+.chart-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.chart-tools h1 {
+  margin: 0;
+}
 .chart-tools select {
-  min-width: 150px;
+  min-width: 0;
+  max-width: min(25ch, 34%);
+  text-overflow: ellipsis;
+}
+.chart-tools small {
+  margin-inline-start: auto;
+}
+.grid-overview {
+  display: flex;
+  flex-direction: column;
+  height: min(
+    1080px,
+    calc(100dvh - var(--caption-height, 0px) - clamp(32px, 4vw, 65px) - 16px)
+  );
+  min-height: min-content;
+}
+.grid-overview .chart {
+  flex: 1;
+  min-height: 356px;
+}
+.grid-overview .chart,
+.grid-overview .chart > div {
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+}
+.grid-overview .first-area {
+  align-self: start;
+}
+.period-select {
+  position: relative;
+}
+.period-select select {
+  appearance: none;
+  max-width: none;
+  padding-inline: 12px 36px;
+}
+.period-select svg {
+  width: 14px;
+  height: 14px;
+  position: absolute;
+  inset-inline-end: 12px;
+  top: 50%;
+  transform: translateY(-50%) rotate(90deg);
+  pointer-events: none;
+}
+@media (max-width: 980px) {
+  .chart-tools {
+    gap: 6px 8px;
+  }
+  .chart-tools h1 {
+    font-size: 34px;
+  }
+  .chart-tools .outline {
+    padding: 8px 10px;
+  }
+}
+@media (min-width: 820px) and (max-width: 1050px) {
+  .grid-overview .chart-tools {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(65px, 96px) auto auto;
+  }
+  .grid-overview .chart-tools select {
+    max-width: 100%;
+    width: 100%;
+  }
+  .grid-overview .chart-tools small {
+    text-align: end;
+  }
 }
 .chart .related {
   outline: 1px solid var(--accent);
@@ -1110,12 +1185,31 @@ input[type="radio"] {
   margin-top: 20px;
 }
 
-.today-view {
+.page-surface {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
   position: relative;
   isolation: isolate;
   --wash-height: min(75vh, 700px);
 }
-.today-view::before {
+.page-surface[data-page="Today"] {
+  --wash-origin: top right;
+}
+.page-surface[data-page="Goal Grid"] {
+  --wash-origin: top left;
+}
+.page-surface:is([data-page="Daily Plan"], [data-page="Progress"]) {
+  --wash-origin: top center;
+}
+.page-surface:is(
+    [data-page="Today"],
+    [data-page="Daily Plan"],
+    [data-page="Progress"],
+    [data-page="Goal Grid"],
+    [data-page="Journal"]
+  )::before {
   content: "";
   position: absolute;
   inset: 0 0 auto;
@@ -1124,13 +1218,30 @@ input[type="radio"] {
   pointer-events: none;
   background: rgb(234 121 53 / 20%) url("./assets/grain.png") repeat;
   --wash-mask: radial-gradient(
-    ellipse 92% 100% at top right,
+    ellipse 92% 100% at var(--wash-origin, top center),
     black,
     rgb(0 0 0 / 38%) 47%,
     transparent 100%
   );
   -webkit-mask-image: var(--wash-mask);
   mask-image: var(--wash-mask);
+}
+.page-surface[data-page="Journal"]::before {
+  inset: auto 0 0;
+  --wash-mask: linear-gradient(
+    to top,
+    black,
+    rgb(0 0 0 / 38%) 47%,
+    transparent
+  );
+}
+@media (max-width: 740px) {
+  .grid-overview {
+    height: auto;
+  }
+  .grid-overview .chart {
+    min-height: 480px;
+  }
 }
 .active-grid {
   min-width: 0;
