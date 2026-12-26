@@ -1,4 +1,5 @@
 name: Desktop validation
+run-name: &validation-name Desktop PR ${{ github.event.number }} on ${{ github.event.pull_request.base.sha }}
 on:
   pull_request:
     branches: [main]
@@ -11,7 +12,50 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Check whether desktop builds are needed
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      build: ${{ steps.changes.outputs.build }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: changes
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PREVIOUS_HEAD: ${{ github.event.before }}
+          VALIDATION_NAME: *validation-name
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          paths=(.)
+          for ext in png jpg jpeg webp; do
+            paths+=(":(exclude,glob)docs/screenshots/**/*.$ext")
+          done
+
+          build=true
+          if git diff --quiet "$BASE_SHA" HEAD -- "${paths[@]}"; then
+            echo "Only documentation screenshots differ from the base."
+            build=false
+          elif [[ -n "$PREVIOUS_HEAD" ]] &&
+            previous_tree=$(git merge-tree --write-tree "$BASE_SHA" "$PREVIOUS_HEAD") &&
+            git diff --quiet "$previous_tree" HEAD -- "${paths[@]}" &&
+            gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/desktop.yml/runs" \
+              -f event=pull_request -f status=success -f head_sha="$PREVIOUS_HEAD" |
+              jq -e 'any(.workflow_runs[]; .display_title == env.VALIDATION_NAME)' >/dev/null; then
+            echo "The previous PR revision passed on this base with identical desktop inputs."
+            build=false
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
   desktop:
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -36,7 +80,6 @@ jobs:
       - name: Install stable Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
       - run: rustup default stable
-      - run: npm run build
       - run: npm test
       - run: npm run test:signing
       - name: Keyboard and accessibility checks in Chrome
