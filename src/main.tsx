@@ -22,7 +22,7 @@ import { Context, usePlanner, native } from "./store";
 import { syncLabel } from "./syncStatus";
 import { UpdateProvider, UpdateNotice } from "./Updates";
 import { Brand, Welcome, Settings } from "./Workspace";
-import { Overview, Goals, Plan, Journal, Route, Go } from "./Planner";
+import { Today, Goals, Plan, Journal, Route, Go } from "./Planner";
 import { Chart } from "./Chart";
 import { Progress } from "./Progress";
 import { Editor } from "./Editor";
@@ -30,7 +30,7 @@ import "@fontsource-variable/dm-sans";
 import "@fontsource/instrument-serif/latin.css";
 import "./style.css";
 const pages = {
-  Overview: SquaresFour,
+  Today: SquaresFour,
   Goals: Target,
   "Goal grid": GridNine,
   "Daily plan": CheckSquare,
@@ -48,7 +48,7 @@ function App() {
         .then(setVersion)
         .catch(() => {});
   }, []);
-  const [page, show] = useState<Route>("Overview");
+  const [page, show] = useState<Route>("Today");
   const [goal, select] = useState("");
   const [dark, set] = useState(
     localStorage["byteday:theme"]
@@ -138,8 +138,8 @@ function App() {
             </aside>
             <div className="scroll" key={page}>
               <section className="page">
-                {page === "Overview" ? (
-                  <Overview go={go} dark={dark} />
+                {page === "Today" ? (
+                  <Today go={go} dark={dark} />
                 ) : page === "Goals" ? (
                   <Goals go={go} />
                 ) : page === "Goal grid" ? (

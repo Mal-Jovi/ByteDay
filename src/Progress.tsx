@@ -45,7 +45,7 @@ export function Progress({ go }: { go: Go }) {
           {range(days[0], periods[weeks - 1].days[6])}
         </strong>
         <button disabled={!back} onClick={() => setBack(0)}>
-          Today
+          Return to today
         </button>
         <button
           aria-label={"Previous " + interval}
@@ -68,8 +68,10 @@ export function Progress({ go }: { go: Go }) {
             ? score.hits +
               " of " +
               score.possible +
-              (score.possible === 1 ? " eligible day" : " eligible days")
-            : "No eligible days"}
+              (score.possible === 1
+                ? " routine check-in"
+                : " routine check-ins")
+            : "No eligible check-ins"}
         </small>
         <strong className="rate">{percent(score)}</strong>
       </div>
@@ -132,61 +134,82 @@ export function Progress({ go }: { go: Go }) {
 
 type Report = ReturnType<typeof history>;
 function Week({ days, logs }: { days: string[]; logs: Report["logs"] }) {
-  const { toggle } = useApp();
+  const { toggle, today } = useApp();
   return (
     <>
-      <div className="week">
-        <span />
-        {days.map((d) => (
-          <small key={d} title={format(d, true)}>
-            {d.slice(-2)}
-          </small>
-        ))}
-        <small>Total</small>
+      <div className="week-scroll">
+        <table className="week" aria-label="Weekly routine check-ins">
+          <thead>
+            <tr>
+              <th scope="col">Routine</th>
+              {days.map((day) => (
+                <th
+                  key={day}
+                  scope="col"
+                  aria-current={day === today ? "date" : undefined}
+                >
+                  <time dateTime={day} title={format(day, true)}>
+                    {new Date(day + "T12:00:00").toLocaleDateString("en-US", {
+                      weekday: "short",
+                    })}
+                    <small>{format(day)}</small>
+                  </time>
+                  {day === today && <small className="accent">Today</small>}
+                </th>
+              ))}
+              <th scope="col">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {logs.map(({ routine, results, hits, possible }) => (
+              <tr key={routine.id}>
+                <th scope="row">{routine.fields.title}</th>
+                {results[0].days.map((status, i) => {
+                  const day = days[i];
+                  const label = routine.fields.title + " " + day;
+                  return (
+                    <td key={day}>
+                      {status === "before" ? (
+                        <span
+                          role="img"
+                          aria-label={label + " before start date"}
+                          title="Before start date"
+                        >
+                          —
+                        </span>
+                      ) : status === "review" ? (
+                        <button
+                          className="review-log accent"
+                          aria-label={"Review " + label}
+                          onClick={() => toggle(routine, day)}
+                        >
+                          <WarningCircle />
+                        </button>
+                      ) : (
+                        <button
+                          className="check-hit"
+                          aria-label={label}
+                          aria-pressed={status === "yes"}
+                          onClick={() => toggle(routine, day)}
+                        >
+                          <span
+                            className={
+                              "box " + (status === "yes" ? "filled" : "")
+                            }
+                          >
+                            {status === "yes" && <Check />}
+                          </span>
+                        </button>
+                      )}
+                    </td>
+                  );
+                })}
+                <td>{possible ? hits + "/" + possible : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
-      {logs.map(({ routine, results, hits, possible }) => (
-        <div className="week" key={routine.id}>
-          <span>{routine.fields.title}</span>
-          {results[0].days.map((status, i) => {
-            const day = days[i];
-            const label = routine.fields.title + " " + day;
-            if (status === "before")
-              return (
-                <small
-                  key={day}
-                  title="Before start date"
-                  aria-label={label + " before start date"}
-                  role="img"
-                >
-                  —
-                </small>
-              );
-            if (status === "review")
-              return (
-                <button
-                  className="review-log accent"
-                  key={day}
-                  aria-label={"Review " + label}
-                  onClick={() => toggle(routine, day)}
-                >
-                  <WarningCircle />
-                </button>
-              );
-            return (
-              <button
-                key={day}
-                aria-label={label}
-                aria-pressed={status === "yes"}
-                className={"box " + (status === "yes" ? "filled" : "")}
-                onClick={() => toggle(routine, day)}
-              >
-                {status === "yes" && <Check />}
-              </button>
-            );
-          })}
-          <small>{possible ? hits + "/" + possible : "—"}</small>
-        </div>
-      ))}
       {logs.some((l) => l.results[0].days.includes("before")) && (
         <p className="helper-text">
           A dash marks days before a routine started.
@@ -208,7 +231,7 @@ function Trend({
       <thead>
         <tr>
           <th scope="col">Week ending</th>
-          <th scope="col">Routine days</th>
+          <th scope="col">Routine check-ins</th>
           <th scope="col">Tasks</th>
           <th scope="col">Steps</th>
           <th scope="col">Milestones</th>
@@ -238,11 +261,18 @@ function Trend({
                   <progress
                     value={p.hits}
                     max={p.possible}
-                    aria-label={"Routine days ending " + format(p.days[6])}
+                    aria-label={"Routine check-ins ending " + format(p.days[6])}
                     aria-valuetext={p.hits + " of " + p.possible}
                   />
                 )}{" "}
-                {percent(p)}
+                <span>
+                  {percent(p)}
+                  {p.possible > 0 && (
+                    <small>
+                      {p.hits} / {p.possible}
+                    </small>
+                  )}
+                </span>
               </div>
             </td>
             <td>{p.task}</td>

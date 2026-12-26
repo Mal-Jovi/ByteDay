@@ -35,20 +35,20 @@ The browser tests use installed Chrome in a disposable profile. These checks als
 
 1. Choose **Continue locally** for a standalone planner. To sync, choose **Create a workspace** and select a dedicated empty folder in a filesystem sync provider. Keep the folder available offline. Wait for the provider to finish transferring it.
 2. On the next computer, choose **Connect to a workspace** and pick the folder you created on the first computer. The app reconstructs records from the JSON history. A slow provider may leave the local view incomplete until the next reconciliation.
-3. In **Goals**, create a goal and set a target date. Open its grid. Edit one of the eight areas around the central goal. The matching outer group uses the same area. Give each group eight actions and mark them complete as you go. Goal progress counts completed actions out of 64. Marking a goal complete separately removes it from the active overview.
-4. Add daily routines, tasks and milestones in **Daily plan**. **Overview** includes open overdue tasks. **Progress** lets you compare weeks and correct routine logs.
+3. In **Goals**, create a goal and set a target date. Open its grid. Edit one of the eight areas around the central goal. The matching outer group uses the same area. Give each group eight actions and mark them complete as you go. Goal progress counts completed actions among the actions you have planned. The grid also shows its fixed capacity of 64 slots. Marking a goal complete separately removes it from the active overview.
+4. Add daily routines, tasks and milestones in **Daily plan**. **Today** shows overdue and due-today tasks alongside eligible routines. Daily plan groups open tasks by date and keeps completed tasks in a disclosure. **Progress** lets you compare weeks and correct routine logs.
 5. In **Journal**, choose a date and reflect. The 1–5 rating is optional. Edits save after a short pause. Give a new item a title to save it. Done, Enter in the title field and Escape wait for outstanding edits. If a save fails, the editor stays open. Retry with Done or explicitly discard unsaved changes. A local webview draft supports recovery if the app closes mid-edit.
 6. Use **Settings** to change the theme, check sync health, manage backups and review conflicting or deleted records.
 
 ## Reviewing progress
 
-**Progress** opens on the seven days ending today. Choose **4 weeks** or **12 weeks** to compare routine consistency, tasks, action steps, milestones and reflections week by week. Select a week-ending date to inspect or correct that week. Use **Today** to return to the latest period.
+**Progress** opens on the seven days ending today. Choose **4 weeks** or **12 weeks** to compare routine consistency, tasks, action steps, milestones and reflections week by week. Select a week-ending date to inspect or correct that week. Use **Return to today** to return to the latest period.
 
 - Each day counts once per active routine from its start date. A new routine completed today scores 1/1. A dash marks a day before the start or a period with no eligible days. Older routines without a valid start use the local calendar date of the first recorded timestamp.
 - Rates divide all completed routine days by all eligible routine days in the selected period. Unresolved routine or log conflicts are excluded. Open a warning to review them.
 - Totals use current, undeleted, conflict-free records. Reopening a task, step or milestone removes its completion. Reflections use the journal date, and the rating average uses only scores from 1 to 5. Goal progress always shows the current state.
 
-In **Goal grid**, use the area selector to jump to an outer square. Its matching inner area is highlighted. Tab enters the chart once. Arrow keys move between cells, Home and End move along a row, and Ctrl or Command with Home or End goes to a corner. Enter or Space edits the focused cell. Escape returns to the goal from the chart.
+In **Goal grid**, choose **Area detail** to read and edit actions in a single area. **Full grid** returns to the same cell. Use the area selector to jump to an outer square. Its matching inner area is highlighted. Tab enters the chart once. Arrow keys move between cells, Home and End move along a row, and Ctrl or Command with Home or End goes to a corner. Enter or Space edits the focused cell. Escape returns to the goal from the chart.
 
 ## Reviewing conflicts
 
