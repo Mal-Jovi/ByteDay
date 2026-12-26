@@ -1,3 +1,11 @@
+import { useState } from "react";
+import { CaretRight } from "./icons";
+
+const weekdays = ["M", "T", "W", "Th", "F", "S", "S"];
+const monthLabel = new Intl.DateTimeFormat("en", { month: "short" });
+const daysInMonth = (year: number, month: number) =>
+  new Date(year, month + 1, 0).getDate();
+
 function Meter({
   label,
   current,
@@ -33,27 +41,129 @@ function Meter({
 }
 
 export function CalendarPill({ today }: { today: string }) {
-  const day = new Date(today + "T12:00:00");
-  const year = day.getFullYear(),
-    month = day.getMonth();
-  const first = new Date(year, month, 1).getDay();
-  const mondayOffset = (first + 6) % 7;
-  const weekOfMonth = (date: number) => Math.ceil((mondayOffset + date) / 7);
-  const lastDate = new Date(year, month + 1, 0).getDate();
+  const [expanded, setExpanded] = useState(false);
+  const date = new Date(today + "T12:00:00");
+  const year = date.getFullYear();
+  const month = date.getMonth();
+  const day = date.getDate();
+  const weekday = 1 + ((date.getDay() + 6) % 7);
+  const week = Math.min(4, Math.ceil(day / 7));
+  const firstColumn = 1 + ((new Date(year, month, 1).getDay() + 6) % 7);
+  const fullMonth = date.toLocaleDateString("en", { month: "long" });
   return (
     <div className="calendar-dock">
       <div
-        className="calendar-pill"
+        className={"calendar-pill" + (expanded ? " is-expanded" : "")}
         role="group"
         aria-label={"Calendar progress for " + today}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setExpanded(false);
+        }}
       >
-        <Meter label="Day" current={1 + ((day.getDay() + 6) % 7)} total={7} />
-        <Meter
-          label="Week"
-          current={weekOfMonth(day.getDate())}
-          total={weekOfMonth(lastDate)}
-        />
-        <Meter label="Month" current={month + 1} total={12} />
+        <button
+          className="calendar-toggle"
+          aria-label={expanded ? "Collapse calendar" : "Expand calendar"}
+          aria-expanded={expanded}
+          aria-controls="calendar-detail"
+          onClick={() => setExpanded(!expanded)}
+        >
+          <CaretRight aria-hidden="true" />
+        </button>
+        <div className="calendar-summary slide-region" inert={expanded}>
+          <div>
+            <div className="summary-meters">
+              <Meter label="Day" current={weekday} total={7} />
+              <Meter label="Week" current={week} total={4} />
+              <Meter label="Month" current={month + 1} total={12} />
+            </div>
+          </div>
+        </div>
+        <div
+          id="calendar-detail"
+          className="calendar-detail slide-region"
+          inert={!expanded}
+        >
+          <div>
+            <div className="calendar-columns">
+              <section className="calendar-week">
+                <h2>{date.toLocaleDateString("en", { weekday: "long" })}</h2>
+                <p>
+                  {fullMonth} {day}
+                </p>
+                <div
+                  className="weekday-squares"
+                  aria-label={"Day " + weekday + " of 7"}
+                >
+                  {weekdays.map((label, i) => (
+                    <span
+                      key={i}
+                      className={i < weekday ? "elapsed" : undefined}
+                      aria-current={i + 1 === weekday ? "date" : undefined}
+                    >
+                      {label}
+                    </span>
+                  ))}
+                </div>
+              </section>
+              <section className="calendar-month">
+                <h2>{fullMonth}</h2>
+                <p>Week {week} of 4</p>
+                <div className="month-squares">
+                  {weekdays.map((label, i) => (
+                    <span key={"label" + i} aria-hidden="true">
+                      {label}
+                    </span>
+                  ))}
+                  {Array.from({ length: daysInMonth(year, month) }, (_, i) => (
+                    <span
+                      key={i}
+                      className={"month-day" + (i < day ? " elapsed" : "")}
+                      aria-current={i + 1 === day ? "date" : undefined}
+                      style={
+                        i === 0 ? { gridColumnStart: firstColumn } : undefined
+                      }
+                    >
+                      {i + 1}
+                    </span>
+                  ))}
+                </div>
+              </section>
+              <section className="calendar-year">
+                <h2>{year}</h2>
+                <p>Month {month + 1} of 12</p>
+                <div className="year-rows">
+                  {Array.from({ length: 12 }, (_, m) => {
+                    const label = monthLabel.format(new Date(year, m, 1));
+                    const total = daysInMonth(year, m);
+                    const elapsed = m < month ? total : m === month ? day : 0;
+                    return (
+                      <div
+                        key={m}
+                        className={
+                          "year-row" + (m === month ? " current-month" : "")
+                        }
+                        role="img"
+                        aria-label={
+                          label + ": " + elapsed + " of " + total + " days"
+                        }
+                      >
+                        <span>{label}</span>
+                        <div className="year-days">
+                          {Array.from({ length: total }, (_, i) => (
+                            <i
+                              key={i}
+                              className={i < elapsed ? "elapsed" : undefined}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

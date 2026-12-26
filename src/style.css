@@ -1409,20 +1409,208 @@ input[type="radio"] {
   font-weight: 650;
 }
 .calendar-dock {
+  position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
   pointer-events: none;
 }
 .calendar-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 9px 18px 10px;
+  position: absolute;
+  bottom: 9px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(342px, calc(100% - 16px));
+  pointer-events: auto;
   border: 1px solid var(--edge);
-  border-radius: 100px;
+  border-radius: 25px;
   background: var(--panel);
   box-shadow:
-    0 3px 10px #271e1410,
+    0 3px 12px #271e1414,
     0 1px 2px #271e1408;
+  transition:
+    width 0.34s ease,
+    border-radius 0.34s ease,
+    box-shadow 0.34s ease;
+}
+.calendar-pill.is-expanded {
+  width: min(710px, calc(100% - 24px));
+  border-radius: 20px;
+  box-shadow:
+    0 8px 30px #271e1422,
+    0 2px 5px #271e140d;
+}
+.calendar-toggle {
+  position: absolute;
+  top: -13px;
+  left: calc(50% - 20px);
+  z-index: 1;
+  width: 40px;
+  height: 23px;
+  border-radius: 50% 50% 5px 5px;
+  padding: 0;
+  color: var(--muted);
+}
+.calendar-toggle::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 13px;
+  border: 1px solid var(--edge);
+  border-bottom: 0;
+  border-radius: 22px 22px 0 0 / 15px 15px 0 0;
+  background: var(--panel);
+}
+.calendar-toggle:hover {
+  background: transparent;
+  color: var(--accent);
+}
+.calendar-toggle svg {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  transform: rotate(-90deg);
+  transition: transform 0.34s ease;
+}
+.is-expanded .calendar-toggle svg {
+  transform: rotate(90deg);
+}
+.slide-region {
+  display: grid;
+  transition:
+    grid-template-rows 0.34s ease,
+    opacity 0.25s ease;
+}
+.slide-region > div {
+  min-height: 0;
+  overflow: hidden;
+}
+.calendar-summary,
+.is-expanded .calendar-detail {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.calendar-detail,
+.is-expanded .calendar-summary {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.summary-meters {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 8px;
+}
+.calendar-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.75fr);
+  column-gap: 18px;
+  padding: 20px;
+  max-height: calc(100dvh - 95px);
+  overflow: auto;
+}
+.calendar-columns section + section {
+  padding-inline-start: 16px;
+  border-inline-start: 1px solid var(--edge);
+}
+.calendar-columns h2 {
+  margin: 0;
+  font: 450 23px/1.15 var(--serif);
+}
+.calendar-columns p {
+  margin: 3px 0 12px;
+  font-size: 12px;
+}
+.weekday-squares,
+.month-squares {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+.weekday-squares span,
+.month-squares span {
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.weekday-squares span,
+.month-day {
+  aspect-ratio: 1;
+  background: var(--edge);
+  color: var(--ink);
+  border-radius: 3px;
+}
+.month-squares > span:not(.month-day) {
+  color: var(--muted);
+}
+.weekday-squares .elapsed,
+.month-squares .elapsed {
+  color: var(--paper);
+  background: var(--accent);
+}
+.weekday-squares [aria-current],
+.month-squares [aria-current] {
+  outline: 1px solid var(--ink);
+  outline-offset: 1px;
+}
+.year-rows {
+  display: grid;
+  gap: 3px;
+}
+.year-row {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  align-items: center;
+  gap: 5px;
+}
+.year-row > span {
+  font-size: 10px;
+  line-height: 1.05;
+  color: var(--muted);
+}
+.year-row.current-month > span {
+  color: var(--accent);
+  font-weight: 700;
+}
+.year-days {
+  display: grid;
+  grid-template-columns: repeat(31, minmax(0, 1fr));
+  gap: 2px;
+}
+.year-days i {
+  aspect-ratio: 1;
+  background: var(--edge);
+  border-radius: 1px;
+}
+.year-days .elapsed {
+  background: var(--sun);
+}
+@media (max-width: 740px) {
+  .calendar-columns {
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  .calendar-columns .calendar-year {
+    grid-column: 1/-1;
+    padding: 12px 0 0;
+    border-inline-start: 0;
+    border-top: 1px solid var(--edge);
+  }
+  .calendar-pill.is-expanded {
+    max-width: 480px;
+  }
+  .year-days {
+    max-width: 310px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .calendar-pill,
+  .slide-region,
+  .calendar-toggle svg {
+    transition: none;
+  }
 }
 .calendar-meter + .calendar-meter {
   margin-inline-start: 13px;

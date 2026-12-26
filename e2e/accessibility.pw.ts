@@ -459,15 +459,17 @@ test("appearance follows System, persists overrides and fades for 750 ms", async
   ).toBeVisible();
 });
 
-test("calendar pill counts Monday-first weeks and local calendar months", async ({
+test("calendar pill shows weekdays, four week buckets and actual month lengths", async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date(2026, 5, 16, 12));
   await page.goto("/");
   await page.getByRole("button", { name: /Start on this device/ }).click();
   for (const [day, week, month, values] of [
-    ["2/7", "3/5", "6/12", [2026, 5, 16]],
-    ["1/7", "6/6", "8/12", [2020, 7, 31]],
+    ["2/7", "3/4", "6/12", [2026, 5, 16]],
+    ["1/7", "4/4", "8/12", [2020, 7, 31]],
+    ["4/7", "4/4", "2/12", [2024, 1, 29]],
+    ["2/7", "4/4", "6/12", [2026, 5, 30]],
     ["1/7", "1/4", "2/12", [2021, 1, 1]],
   ] as const) {
     await page.clock.setFixedTime(
@@ -485,5 +487,21 @@ test("calendar pill counts Monday-first weeks and local calendar months", async 
       await expect(meter.locator("i")).toHaveCount(Number(total));
       await expect(meter.locator(".elapsed")).toHaveCount(Number(current));
     }
+    const expand = page.getByRole("button", { name: "Expand calendar" });
+    await expand.press("Enter");
+    const detail = page.locator("#calendar-detail");
+    await expect(detail.locator(".weekday-squares span")).toHaveCount(7);
+    await expect(detail.locator(".month-day")).toHaveCount(
+      new Date(values[0], values[1] + 1, 0).getDate(),
+    );
+    await expect(detail.locator(".year-row")).toHaveCount(12);
+    await expect(detail.locator(".year-row").nth(1).locator("i")).toHaveCount(
+      new Date(values[0], 2, 0).getDate(),
+    );
+    await expect(detail.locator(".month-day[aria-current=date]")).toHaveText(
+      String(values[2]),
+    );
+    await page.keyboard.press("Escape");
+    await expect(expand).toHaveAttribute("aria-expanded", "false");
   }
 });
