@@ -20,6 +20,7 @@ import {
 } from "./icons";
 import { Context, usePlanner, native } from "./store";
 import { syncLabel } from "./syncStatus";
+import { CalendarPill } from "./CalendarPill";
 import { DesktopFrame } from "./DesktopFrame";
 import { useTheme } from "./useTheme";
 import { UpdateProvider, UpdateNotice } from "./Updates";
@@ -154,6 +155,7 @@ function App() {
                   )}
                 </section>
               </div>
+              <CalendarPill today={planner.today} />
             </div>
             {editing && <Editor row={editing} />}
           </main>

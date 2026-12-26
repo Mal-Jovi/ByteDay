@@ -1,5 +1,12 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { useApp, fresh, done, type Row } from "./store";
+import { Info } from "@phosphor-icons/react/dist/csr/Info";
 import { cells, areas } from "./gridLayout";
 import { Add, List, type Go } from "./Planner";
 export function Chart({ goal, go }: { goal: string; go: Go }) {
@@ -10,12 +17,10 @@ export function Chart({ goal, go }: { goal: string; go: Go }) {
   if (!g)
     return (
       <>
-        <h1>Goal Grid</h1>
-        <p>
-          Your goal sits at the center of a Sudoku-like grid. Grow your planning
-          tree by adding eight areas around it, each with room for eight
-          actions.
-        </p>
+        <div className="grid-title">
+          <h1>Goal Grid</h1>
+          <GridHint />
+        </div>
         <Add kind="goal" />
       </>
     );
@@ -36,6 +41,54 @@ function slotAt(index: number) {
   const block = Math.floor(row / 3) * 3 + Math.floor(col / 3);
   return block === 4 ? (row % 3) * 3 + (col % 3) : block;
 }
+function GridHint() {
+  const [open, setOpen] = useState(false);
+  const hint = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(event: PointerEvent | FocusEvent) {
+      if (!hint.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function escape(event: globalThis.KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpen(false);
+        trigger.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+  return (
+    <div className="grid-hint" ref={hint}>
+      <button
+        ref={trigger}
+        aria-label="Goal Grid help"
+        aria-controls="chart-help"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <Info />
+      </button>
+      <div id="chart-help" hidden={!open}>
+        <p>
+          Name an area around the goal, then add actions to its matching square.
+        </p>
+        <p>
+          Use the arrow keys to move, <kbd>Enter</kbd> to edit and{" "}
+          <kbd>Esc</kbd> to return to the goal.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function PlanningTree({ g, goals, go }: { g: Row; goals: Row[]; go: Go }) {
   const { of, edit, find } = useApp();
   const tree = useRef<HTMLDivElement>(null);
@@ -100,7 +153,10 @@ function PlanningTree({ g, goals, go }: { g: Row; goals: Row[]; go: Go }) {
   }
   const toolbar = (
     <div className="chart-tools">
-      <h1>Goal Grid</h1>
+      <div className="grid-title">
+        <h1>Goal Grid</h1>
+        {!detail && <GridHint />}
+      </div>
       <select
         aria-label="Goal"
         value={g.id}
@@ -210,16 +266,11 @@ function PlanningTree({ g, goals, go }: { g: Row; goals: Row[]; go: Go }) {
             Name your first area
           </button>
         )}
-        <p className="helper-text" id="chart-help">
-          Name an area around the goal, then add actions to its matching square.
-          Use arrow keys to move, Enter to edit and Esc to return to the goal.
-        </p>
         <div
           className="chart"
           ref={tree}
           role="group"
           aria-label="Planning tree"
-          aria-describedby="chart-help"
         >
           {cells.map((i) => (
             <div

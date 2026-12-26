@@ -99,6 +99,15 @@ test("the tree has one tab stop, navigates across squares and edits linked areas
   const cell = (index: number) =>
     tree.locator('[data-position="' + index + '"]');
   await expect(tree.locator('[tabindex="0"]')).toHaveCount(1);
+  const help = button("Goal Grid help");
+  await expect(help).toHaveAttribute("aria-expanded", "false");
+  await help.press("Enter");
+  await expect(page.getByText(/Name an area around the goal/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(help).toBeFocused();
+  await help.click();
+  await page.getByRole("heading", { name: "Goal Grid" }).click();
+  await expect(help).toHaveAttribute("aria-expanded", "false");
   await button("Name your first area").focus();
   await page.keyboard.press("Tab");
   await expect(cell(40)).toBeFocused();
@@ -218,7 +227,11 @@ test("weekly history excludes pre-start days and drills down from a longer perio
   await expect(page.getByText("No eligible check-ins")).toBeVisible();
   await button("Next week").click();
   const period = page.getByRole("combobox", { name: "Reporting period" });
-  await expect(period.locator("option")).toHaveText(["Week", "Month", "Quarter"]);
+  await expect(period.locator("option")).toHaveText([
+    "Week",
+    "Month",
+    "Quarter",
+  ]);
   await period.selectOption({ label: "Quarter" });
   const week = page.getByRole("button", { name: /Review week ending/ });
   await expect(week).toHaveCount(12);
@@ -444,4 +457,33 @@ test("appearance follows System, persists overrides and fades for 750 ms", async
   await expect(
     page.getByRole("button", { name: "Restore history" }),
   ).toBeVisible();
+});
+
+test("calendar pill counts Monday-first weeks and local calendar months", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(2026, 5, 16, 12));
+  await page.goto("/");
+  await page.getByRole("button", { name: /Start on this device/ }).click();
+  for (const [day, week, month, values] of [
+    ["2/7", "3/5", "6/12", [2026, 5, 16]],
+    ["1/7", "6/6", "8/12", [2020, 7, 31]],
+    ["1/7", "1/4", "2/12", [2021, 1, 1]],
+  ] as const) {
+    await page.clock.setFixedTime(
+      new Date(values[0], values[1], values[2], 12),
+    );
+    await page.reload();
+    for (const [label, fraction] of [
+      ["Day", day],
+      ["Week", week],
+      ["Month", month],
+    ]) {
+      const meter = page.getByRole("meter", { name: label, exact: true });
+      const [current, total] = fraction.split("/");
+      await expect(meter).toHaveAttribute("aria-valuenow", current);
+      await expect(meter.locator("i")).toHaveCount(Number(total));
+      await expect(meter.locator(".elapsed")).toHaveCount(Number(current));
+    }
+  }
 });
