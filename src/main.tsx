@@ -20,6 +20,7 @@ import {
 } from "./icons";
 import { Context, usePlanner, native } from "./store";
 import { syncLabel } from "./syncStatus";
+import { DesktopFrame } from "./DesktopFrame";
 import { useTheme } from "./useTheme";
 import { UpdateProvider, UpdateNotice } from "./Updates";
 import { Brand, Welcome, Settings } from "./Workspace";
@@ -158,6 +159,7 @@ function App() {
             {editing && <Editor row={editing} />}
           </main>
         )}
+        {native && <DesktopFrame report={report} />}
         {(error || notice) && (
           <button className="toast" onClick={() => report("")}>
             <span role={error ? "alert" : "status"}>{error || notice}</span>

@@ -153,7 +153,7 @@ small {
 .shell {
   display: grid;
   grid-template-columns: 46% 1fr;
-  height: 100dvh;
+  height: calc(100dvh - var(--caption-height, 0px));
 }
 .art,
 .panorama {
@@ -225,11 +225,11 @@ canvas {
 }
 .switch {
   position: fixed;
-  top: 20px;
+  top: calc(20px + var(--caption-height, 0px));
   right: 24px;
 }
 .loading {
-  height: 100dvh;
+  height: calc(100dvh - var(--caption-height, 0px));
   display: grid;
   place-content: center;
   gap: 15px;
@@ -317,6 +317,7 @@ footer svg:first-child,
 }
 footer {
   display: flex;
+  align-items: flex-start;
   justify-content: space-between;
   border-top: 1px solid var(--edge);
   padding-top: 12px;
@@ -1191,4 +1192,50 @@ input[type="radio"] {
     order: 1;
     max-width: 100%;
   }
+}
+
+:root.windows-frame {
+  --caption-height: 34px;
+}
+.windows-frame body {
+  padding-top: var(--caption-height);
+}
+.window-caption {
+  display: flex;
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--caption-height);
+  z-index: 20;
+  background: var(--paper);
+  color: var(--muted);
+  border-bottom: 1px solid var(--edge);
+  user-select: none;
+}
+.caption-drag {
+  flex: 1;
+  app-region: drag;
+}
+.window-caption button {
+  width: 46px;
+  padding: 0;
+  border-radius: 0;
+}
+.window-caption button:hover {
+  background: var(--panel);
+  color: var(--ink);
+}
+.window-caption .close-window:hover {
+  background: var(--accent);
+  color: var(--paper);
+}
+.window-caption button:focus-visible {
+  outline-offset: -4px;
+}
+.window-caption svg {
+  font-size: 15px;
+}
+.windows-frame dialog:modal {
+  inset-block-start: var(--caption-height);
+  max-height: calc(100dvh - var(--caption-height) - 36px);
+  animation: none;
 }

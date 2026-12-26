@@ -2,5 +2,5 @@
   "identifier": "planner-notifications",
   "description": "Read the installed app version and receive planner change notifications in the main window.",
   "windows": ["main"],
-  "permissions": ["core:app:allow-version", "core:event:allow-listen", "core:event:allow-unlisten"]
+  "permissions": ["core:app:allow-version", "core:window:allow-is-decorated", "core:event:allow-listen", "core:event:allow-unlisten"]
 }
