@@ -1226,7 +1226,7 @@ label .dropdown-trigger {
   outline: 2px solid var(--accent);
 }
 .recovery,
-.font-license {
+.license {
   border-top: 1px solid var(--edge);
   margin-top: 22px;
   padding: 16px 0 0;
