@@ -1251,6 +1251,9 @@ label .dropdown-trigger {
 .page-surface[data-page="Today"] {
   --wash-origin: top right;
 }
+.page-surface[data-page="Goals"] {
+  --wash-origin: bottom right;
+}
 .page-surface[data-page="Goal Grid"] {
   --wash-origin: top left;
 }
@@ -1262,6 +1265,7 @@ label .dropdown-trigger {
     [data-page="Daily Plan"],
     [data-page="Progress"],
     [data-page="Goal Grid"],
+    [data-page="Goals"],
     [data-page="Journal"]
   )::before {
   content: "";
@@ -1280,8 +1284,10 @@ label .dropdown-trigger {
   -webkit-mask-image: var(--wash-mask);
   mask-image: var(--wash-mask);
 }
-.page-surface[data-page="Journal"]::before {
+.page-surface:is([data-page="Goals"], [data-page="Journal"])::before {
   inset: auto 0 0;
+}
+.page-surface[data-page="Journal"]::before {
   --wash-mask: linear-gradient(
     to top,
     black,
