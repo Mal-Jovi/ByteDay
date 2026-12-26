@@ -20,6 +20,7 @@ import {
 } from "./icons";
 import { Context, usePlanner, native } from "./store";
 import { syncLabel } from "./syncStatus";
+import { useTheme } from "./useTheme";
 import { UpdateProvider, UpdateNotice } from "./Updates";
 import { Brand, Welcome, Settings } from "./Workspace";
 import { Today, Goals, Plan, Journal, Route, Go } from "./Planner";
@@ -49,22 +50,12 @@ function App() {
   }, []);
   const [page, show] = useState<Route>("Today");
   const [goal, select] = useState("");
-  const [dark, set] = useState(
-    localStorage["byteday:theme"]
-      ? localStorage["byteday:theme"] === "dark"
-      : matchMedia("(prefers-color-scheme: dark)").matches,
-  );
-  const theme = () => {
-    localStorage["byteday:theme"] = dark ? "light" : "dark";
-    set(!dark);
-  };
+  const { appearance, dark, choose } = useTheme();
+  const theme = () => choose(dark ? "light" : "dark");
   const go: Go = (route, id) => {
     show(route);
     if (id) select(id);
   };
-  useEffect(() => {
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
-  }, [dark]);
   const status = native ? syncLabel(data) : "Browser preview";
   const Status =
     issues.length || data.error
@@ -84,7 +75,7 @@ function App() {
           </div>
         ) : !data.ready ? (
           <>
-            <Welcome dark={dark} />
+            <Welcome />
             <button
               className="switch"
               aria-label="Switch theme"
@@ -138,7 +129,7 @@ function App() {
             <div className="scroll" key={page}>
               <section className="page">
                 {page === "Today" ? (
-                  <Today go={go} dark={dark} />
+                  <Today go={go} />
                 ) : page === "Goals" ? (
                   <Goals go={go} />
                 ) : page === "Goal grid" ? (
@@ -150,7 +141,7 @@ function App() {
                 ) : page === "Journal" ? (
                   <Journal />
                 ) : (
-                  <Settings theme={theme} />
+                  <Settings appearance={appearance} choose={choose} />
                 )}
               </section>
             </div>

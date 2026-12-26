@@ -154,11 +154,11 @@ for (const mode of ["development", "browser"]) {
     if (mode === "development") await desktop(page, true);
     else {
       await page.goto("/");
-      await page.getByRole("button", { name: /Continue locally/ }).click();
+      await page.getByRole("button", { name: /Start on this device/ }).click();
     }
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await expect(
-      page.getByRole("heading", { name: "Synchronization" }),
+      page.getByRole("region", { name: "Workspace status" }),
     ).toBeVisible();
     await expect(page.getByRole("region", { name: "App update" })).toHaveCount(
       0,

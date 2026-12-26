@@ -22,10 +22,8 @@ test("keyboard entry, chart progress, modal focus and rating selection", async (
     page.getByText(/database and drafts|Browser preview/),
   ).toBeVisible();
   await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
   await expect(
-    page.getByRole("button", { name: /Continue locally/ }),
+    page.getByRole("button", { name: /Start on this device/ }),
   ).toBeFocused();
   await page.keyboard.press("Enter");
   await button("Goals").press("Enter");
@@ -44,7 +42,7 @@ test("keyboard entry, chart progress, modal focus and rating selection", async (
     page.getByRole("group", { name: "Planning tree" }).getByRole("button"),
   ).toHaveCount(81);
   await button("Journal").press("Enter");
-  await button("Reflect").press("Enter");
+  await button("Write reflection").press("Enter");
   await expect(
     page.getByRole("dialog", { name: /Daily reflection/ }),
   ).toBeVisible();
@@ -55,8 +53,8 @@ test("keyboard entry, chart progress, modal focus and rating selection", async (
   await expect(page.getByRole("radio", { name: "2" })).toBeChecked();
   await audit(page);
   await page.keyboard.press("Escape");
-  await expect(button("Reflect")).toBeFocused();
-  await button("Reflect").press("Enter");
+  await expect(button("Edit reflection")).toBeFocused();
+  await button("Edit reflection").press("Enter");
   await expect(page.getByRole("radio", { name: "2" })).toBeChecked();
 });
 test("accessible launch, navigation and settings in both themes", async ({
@@ -65,7 +63,7 @@ test("accessible launch, navigation and settings in both themes", async ({
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /Welcome/ })).toBeVisible();
   await audit(page);
-  await page.getByRole("button", { name: /Continue locally/ }).click();
+  await page.getByRole("button", { name: /Start on this device/ }).click();
   const nav = page.getByRole("navigation");
   for (const name of [
     "Today",
@@ -89,7 +87,7 @@ test("the tree has one tab stop, navigates across squares and edits linked areas
   await page.goto("/");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await page.getByRole("button", { name: /Continue locally/ }).click();
+  await page.getByRole("button", { name: /Start on this device/ }).click();
   await button("Goals").click();
   for (const name of ["First", "Second"]) {
     await button("New goal").click();
@@ -164,7 +162,7 @@ test("weekly history excludes pre-start days and drills down from a longer perio
   await page.goto("/");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await page.getByRole("button", { name: /Continue locally/ }).click();
+  await page.getByRole("button", { name: /Start on this device/ }).click();
   await button("Daily plan").click();
   await button("Add routine").click();
   await page.getByRole("textbox", { name: "Title" }).fill("Read");
@@ -340,4 +338,76 @@ test("Today prioritizes due work and Daily plan keeps every date group reachable
     ).toBeVisible();
   await expect(check("Buy paper")).toBeVisible();
   await expect(check("Deliver print")).toBeVisible();
+});
+
+test("Journal shows the selected reflection and keeps Done visible as prompts scroll", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 840, height: 620 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start on this device" }).click();
+  await page.getByRole("button", { name: "Journal", exact: true }).click();
+  const date = page.getByLabel("Reflection date");
+  await date.fill("2024-05-06");
+  await page.getByRole("button", { name: "Write reflection" }).click();
+  await page.getByLabel("What went well?").fill("Drafted a route");
+  await page.getByLabel("Where did you struggle?").fill("Lost the trail");
+  const done = page.getByRole("button", { name: "Done", exact: true });
+  await expect(done).toBeInViewport({ ratio: 1 });
+  await page
+    .getByLabel("What will you do differently tomorrow?")
+    .fill("Bring the map");
+  await expect(page.getByRole("status")).toHaveText("Saved");
+  await expect(page.getByRole("status")).toBeInViewport({ ratio: 1 });
+  await expect(done).toBeInViewport({ ratio: 1 });
+  await done.click();
+  await expect(
+    page.getByRole("region", { name: "Selected day" }),
+  ).toContainText("Lost the trail");
+  await date.fill("2024-05-07");
+  await expect(page.getByText("No reflection for this day yet.")).toBeVisible();
+  const preview = page.getByRole("button", { name: /May 6.*Drafted a route/ });
+  await expect(preview).not.toContainText("Lost the trail");
+  await preview.click();
+  await expect(page.getByLabel("Where did you struggle?")).toHaveValue(
+    "Lost the trail",
+  );
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeFocused();
+});
+
+test("appearance follows System, persists overrides and fades for 750 ms", async ({
+  page,
+}) => {
+  await page.emulateMedia({
+    colorScheme: "light",
+    reducedMotion: "no-preference",
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start on this device" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const root = page.locator("html");
+  await expect(page.getByRole("radio", { name: "System" })).toBeChecked();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(root).toHaveAttribute("data-theme", "dark");
+  await expect(root).toHaveCSS("transition-duration", "0.75s");
+  await expect(root).not.toHaveClass(/theme-fade/);
+  await page.getByText("Light", { exact: true }).click();
+  await expect(root).toHaveAttribute("data-theme", "light");
+  await expect(root).toHaveCSS("transition-duration", "0.75s");
+  await page.reload();
+  await expect(root).toHaveAttribute("data-theme", "light");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Light" })).toBeChecked();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByText("System", { exact: true }).click();
+  await expect(root).toHaveAttribute("data-theme", "dark");
+  await expect(root).not.toHaveClass(/theme-fade/);
+  await expect(
+    page.getByRole("button", { name: "Restore history" }),
+  ).toBeHidden();
+  await page.getByText("Recovery", { exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Restore history" }),
+  ).toBeVisible();
 });

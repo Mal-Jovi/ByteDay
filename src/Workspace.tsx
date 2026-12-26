@@ -1,4 +1,5 @@
 import frauncesLicense from "./assets/fraunces/OFL.txt?raw";
+import { appearances, type Appearance } from "./useTheme";
 import { Updates } from "./Updates";
 import { useState } from "react";
 import { Protection, type ProtectionMode } from "./Protection";
@@ -11,7 +12,7 @@ import {
   ArrowRight,
   ArrowsClockwise,
   SunHorizon,
-  Check,
+  HardDrives,
   WarningCircle,
 } from "./icons";
 import { Conflict, SavedMerge } from "./Conflict";
@@ -30,8 +31,8 @@ export function Brand() {
 const options = [
   [
     "new",
-    "Create a workspace",
-    "Choose an empty folder in a sync service like iCloud Drive, Dropbox, Google Drive, or OneDrive.",
+    "Create a synced workspace",
+    "Choose an empty folder in your sync service.",
     FolderPlus,
   ],
   [
@@ -40,38 +41,43 @@ const options = [
     "Open a folder already set up with ByteDay.",
     FolderOpen,
   ],
-  ["local", "Continue locally", "Keep your planner on this device.", Desktop],
 ] as const;
-export function Welcome({ dark }: { dark: boolean }) {
+export function Welcome() {
   const { action, report } = useApp();
   const [mode, setMode] = useState<ProtectionMode | null>(null);
   return (
     <main className="welcome">
       <div className="art">
-        <Landscape dark={dark} />
+        <Landscape />
         <Brand />
         <div className="caption">everything jovi</div>
       </div>
       <section>
         <div className="setup">
-          <div className="eyebrow">
-            <b />
-            Workspace setup
-          </div>
           <h1>
             Welcome to ByteDay<span>.</span>
           </h1>
           <p>
-            Build a planning tree on a Sudoku-like grid. Start with one goal,
-            branch out into eight areas, then add up to eight actions per area.
+            Plan your day, keep track of routines, and reflect on what you’ve
+            done.
           </p>
+          <button
+            className="primary start-local"
+            onClick={() => {
+              report("");
+              void action("local");
+            }}
+          >
+            <Desktop />
+            Start on this device
+          </button>
           <div className="options">
             {options.map(([mode, title, description, Icon]) => (
               <button
                 key={mode}
                 onClick={() => {
                   report("");
-                  if (native && mode !== "local") setMode(mode);
+                  if (native) setMode(mode);
                   else void action(mode);
                 }}
               >
@@ -86,7 +92,7 @@ export function Welcome({ dark }: { dark: boolean }) {
           </div>
           <small>
             {native
-              ? "Your local database and drafts are readable on this device. Folder encryption is optional. History includes journals and deleted records."
+              ? "Your local database and drafts are readable on this device."
               : "Browser preview · Use the desktop app for SQLite and sync."}
           </small>
         </div>
@@ -95,7 +101,13 @@ export function Welcome({ dark }: { dark: boolean }) {
     </main>
   );
 }
-export function Settings({ theme }: { theme: () => void }) {
+export function Settings({
+  appearance,
+  choose,
+}: {
+  appearance: Appearance;
+  choose: (value: Appearance) => void;
+}) {
   const { action, data: d, issues, save, report, merges } = useApp();
   const [protection, setProtection] = useState<ProtectionMode | null>(null);
   async function run(mode: string) {
@@ -126,116 +138,128 @@ export function Settings({ theme }: { theme: () => void }) {
       {protection && (
         <Protection mode={protection} close={() => setProtection(null)} />
       )}
-      <div className="line">
-        <h2>Appearance</h2>
-        <button className="outline" onClick={theme}>
-          Switch theme
-        </button>
-      </div>
-      {native && !d.development && <Updates />}
-      <h2>Synchronization</h2>
-      <p>
-        {d.folder || "Local only"}
+      <section className="workspace-status" aria-label="Workspace status">
+        <div className="workspace-intro">
+          <HardDrives />
+          <div>
+            <small>Workspace</small>
+            <h2>{syncLabel(d)}</h2>
+          </div>
+        </div>
+        <p>{d.folder || "Your planner is saved on this device."}</p>
         {d.folder && (
-          <>
-            <br />
+          <small>
             {d.encrypted
               ? "Encrypted sync folder"
-              : "Readable JSON sync folder"}
-          </>
-        )}
-      </p>
-      <small>
-        The local database and recovery drafts are readable on this device.
-        Deleting an entry keeps earlier revisions.
-      </small>
-      {d.error && (
-        <p className="accent">
-          <WarningCircle /> {d.error}
-        </p>
-      )}
-      {d.folder && (
-        <>
-          <p>
-            {syncLabel(d)} · {d.pending} pending · Last successful sync{" "}
+              : "Readable JSON sync folder"}{" "}
+            · {d.pending} pending · Last successful sync{" "}
             {d.last ? new Date(d.last).toLocaleString() : "—"}
+          </small>
+        )}
+        {d.error && (
+          <p role="alert" className="accent">
+            <WarningCircle /> {d.error}
           </p>
-          <button className="primary" onClick={() => run("sync")}>
-            <ArrowsClockwise />
-            Sync now
-          </button>
-        </>
-      )}
-      <div className="actions">
-        {options
-          .filter(([m]) => m !== "local" || d.folder)
-          .map(([m, t]) => (
-            <button key={m} className="outline" onClick={() => run(m)}>
-              {m === "local"
-                ? "Disconnect"
-                : m === "connect"
-                  ? "Choose existing folder"
-                  : t}
+        )}
+        <div className="actions">
+          {d.folder && (
+            <button className="primary" onClick={() => run("sync")}>
+              <ArrowsClockwise />
+              Sync now
+            </button>
+          )}
+          {options.map(([mode, title]) => (
+            <button key={mode} className="outline" onClick={() => run(mode)}>
+              {mode === "connect" ? "Choose existing folder" : title}
               <ArrowUpRight />
             </button>
           ))}
-      </div>
-      <h2>Conflicts · {issues.length}</h2>
-      {issues.map((r) => (
-        <Conflict key={r.id} row={r} />
-      ))}
-      {!issues.length && (
-        <p>
-          <Check /> No unresolved changes
-        </p>
+          {d.folder && <button onClick={() => run("local")}>Disconnect</button>}
+        </div>
+      </section>
+      {issues.length > 0 && (
+        <section>
+          <h2>Conflicts · {issues.length}</h2>
+          {issues.map((r) => (
+            <Conflict key={r.id} row={r} />
+          ))}
+        </section>
       )}
       {d.rows
         .filter((r) => !r.conflicts.length && merges[r.id])
         .map((r) => (
           <SavedMerge key={r.id} row={r} />
         ))}
-      <details>
-        <summary>Deleted records</summary>
-        {d.rows
-          .filter((r) => r.deleted && !r.conflicts.length)
-          .map((r) => (
-            <div key={r.id} className="item">
-              <span>
-                {titles[r.kind]} · {r.fields.title || r.fields.date}
-              </span>
-              <button
-                className="outline"
-                onClick={() => save(r, {}).catch((e) => report(String(e)))}
-              >
-                Restore
-              </button>
-            </div>
+      <div className="line appearance-row">
+        <h2 id="appearance-label">Appearance</h2>
+        <div
+          className="appearances"
+          role="radiogroup"
+          aria-labelledby="appearance-label"
+        >
+          {appearances.map((value) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="appearance"
+                checked={appearance === value}
+                onChange={() => choose(value)}
+              />
+              <span>{value[0].toUpperCase() + value.slice(1)}</span>
+            </label>
           ))}
-        {!d.rows.some((r) => r.deleted && !r.conflicts.length) && (
-          <p>No records available for immediate restore.</p>
-        )}
-      </details>
-      <h2>Backup & recovery</h2>
-      <p>
-        An encrypted backup protects your history with a separate recovery key.
-        SQLite and plain JSON copies are readable even when sync is encrypted.
-        Save backups outside all workspace folders.
-      </p>
-      <div className="actions">
-        {["seal", "backup", "export", "restore"].map((m, i) => (
-          <button className="outline" key={m} onClick={() => run(m)}>
-            {
-              [
-                "Encrypted backup",
-                "Back up database",
-                "Export JSON",
-                "Restore history",
-              ][i]
-            }
-          </button>
-        ))}
+        </div>
       </div>
-      <details>
+      {native && !d.development && <Updates />}
+      <details className="recovery">
+        <summary>Recovery</summary>
+        <p>
+          Your local database and drafts are readable on this device. Earlier
+          revisions and deleted entries remain in its history.
+        </p>
+        <details>
+          <summary>Deleted records</summary>
+          {d.rows
+            .filter((r) => r.deleted && !r.conflicts.length)
+            .map((r) => (
+              <div key={r.id} className="item">
+                <span>
+                  {titles[r.kind]} · {r.fields.title || r.fields.date}
+                </span>
+                <button
+                  className="outline"
+                  onClick={() => save(r, {}).catch((e) => report(String(e)))}
+                >
+                  Restore
+                </button>
+              </div>
+            ))}
+          {!d.rows.some((r) => r.deleted && !r.conflicts.length) && (
+            <p>No records available for immediate restore.</p>
+          )}
+        </details>
+        <h3>Backup and restore</h3>
+        <p>
+          An encrypted backup protects your history with a separate recovery
+          key. SQLite and plain JSON copies are readable even when sync is
+          encrypted. Save backups outside all workspace folders.
+        </p>
+        <div className="actions">
+          {["seal", "backup", "export", "restore"].map((m, i) => (
+            <button className="outline" key={m} onClick={() => run(m)}>
+              {
+                [
+                  "Encrypted backup",
+                  "Back up database",
+                  "Export JSON",
+                  "Restore history",
+                ][i]
+              }
+            </button>
+          ))}
+        </div>
+      </details>
+      <details className="font-license">
         <summary>Fraunces font license</summary>
         <p>{frauncesLicense}</p>
       </details>

@@ -158,7 +158,7 @@ export function List({
     </section>
   );
 }
-export function Today({ go, dark }: { go: Go; dark: boolean }) {
+export function Today({ go }: { go: Go }) {
   const { of, today, edit, find } = useApp();
   const goals = of("goal").filter((g) => !done(g));
   const tasks = of("task")
@@ -186,7 +186,7 @@ export function Today({ go, dark }: { go: Go; dark: boolean }) {
         <Add kind="task" />
       </div>
       <div className="panorama" aria-hidden="true">
-        <Landscape dark={dark} />
+        <Landscape />
       </div>
       <div className="columns agenda">
         <section>
@@ -359,6 +359,16 @@ export function Plan() {
 export function Journal() {
   const { of, edit, today, find } = useApp();
   const [day, choose] = useState(today);
+  const entries = of("journal").sort((a, b) =>
+    b.fields.date.localeCompare(a.fields.date),
+  );
+  const selected = entries.find((r) => r.fields.date === day);
+  const others = entries.filter((r) => r !== selected);
+  const prompts = [
+    ["wins", "What went well"],
+    ["notes", "What got in the way"],
+    ["next", "For tomorrow"],
+  ] as const;
   return (
     <>
       <div className="line">
@@ -369,36 +379,57 @@ export function Journal() {
           value={day}
           onChange={(e) => choose(e.target.value || today)}
         />
+      </div>
+      <section className="journal-day" aria-label="Selected day">
+        <h2>{format(day, true)}</h2>
+        {selected ? (
+          <>
+            {selected.fields.rating && (
+              <small>Self-assessment · {selected.fields.rating} / 5</small>
+            )}
+            {prompts.map(
+              ([key, label]) =>
+                selected.fields[key] && (
+                  <div className="journal-answer" key={key}>
+                    <strong>{label}</strong>
+                    <p>{selected.fields[key]}</p>
+                  </div>
+                ),
+            )}
+          </>
+        ) : (
+          <p>No reflection for this day yet.</p>
+        )}
         <button
           className="primary"
-          onClick={() => edit(find(fresh("journal", { date: day }, day)))}
+          onClick={() =>
+            edit(selected ?? find(fresh("journal", { date: day }, day)))
+          }
         >
           <PencilSimple />
-          Reflect
+          {selected?.conflicts.length
+            ? "Review conflict"
+            : selected
+              ? "Edit reflection"
+              : "Write reflection"}
         </button>
-      </div>
-      {!of("journal").length && (
-        <p>
-          Reflect on what went well, what got in the way, and what you’ll try
-          tomorrow.
-        </p>
-      )}
-      {of("journal")
-        .sort((a, b) => b.fields.date.localeCompare(a.fields.date))
-        .map((r) => (
-          <button className="entry" key={r.id} onClick={() => edit(r)}>
-            <h2>{format(r.fields.date, true)}</h2>
-            <small>
-              {r.fields.rating &&
-                "Self-assessment · " + r.fields.rating + " / 5"}
-            </small>
-            <p>
-              {[r.fields.wins, r.fields.notes, r.fields.next]
-                .filter(Boolean)
-                .join("\n")}
-            </p>
-          </button>
-        ))}
+      </section>
+      <h2>Past reflections</h2>
+      {others.length === 0 && <p>No other reflections yet.</p>}
+      {others.map((r) => (
+        <button
+          className="entry journal-preview"
+          key={r.id}
+          onClick={() => edit(r)}
+        >
+          <strong>{format(r.fields.date, true)}</strong>
+          {r.fields.rating && <small>{r.fields.rating} / 5</small>}
+          <span>
+            {prompts.map(([key]) => r.fields[key]?.trim()).find(Boolean) ||
+              (r.fields.rating ? "Rated reflection" : "No written reflection")}
+          </span>
+        </button>
+      ))}
     </>
   );
 }

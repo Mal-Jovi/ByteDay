@@ -40,7 +40,7 @@ function Harness({ settings = false }: { settings?: boolean }) {
   if (!planner.loaded) return null;
   return (
     <Context.Provider value={planner}>
-      {settings && <Settings theme={() => {}} />}
+      {settings && <Settings appearance="system" choose={() => {}} />}
       <div data-testid="titles">
         {planner.rows.map((r) => r.fields.title).join("|")}
       </div>
@@ -263,7 +263,9 @@ it("isolates dev drafts without changing the production recovery key", async () 
   expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.click(button("Open record"));
   type("Work in progress");
-  expect(localStorage.getItem("byteday:dev:draft")).toContain("Work in progress");
+  expect(localStorage.getItem("byteday:dev:draft")).toContain(
+    "Work in progress",
+  );
   cleanup();
   await start();
   expect(screen.getByDisplayValue("Work in progress")).toBeTruthy();
@@ -467,7 +469,9 @@ it("preserves a second Settings merge edited while the first saves", async () =>
   cleanup();
   await start(true);
   expect(screen.getByDisplayValue("Second draft")).toBeTruthy();
-  expect(localStorage.getItem("byteday:draft:merges")).not.toContain("First draft");
+  expect(localStorage.getItem("byteday:draft:merges")).not.toContain(
+    "First draft",
+  );
 });
 
 it("keeps the merge in memory and reports a local storage failure", async () => {
@@ -649,13 +653,15 @@ describe("privacy choices", () => {
     return operations;
   }
   it.each([
-    ["Create a workspace", "Choose folder", "secure"],
+    ["Create a synced workspace", "Choose folder", "secure"],
     ["Encrypted backup", "Save backup", "seal"],
   ])(
     "requires confirmation for %s and keeps keys out of local storage",
     async (label, proceed, mode) => {
       const ops = nativeResponses();
       await start(true);
+      if (label === "Encrypted backup")
+        fireEvent.click(screen.getByText("Recovery", { selector: "summary" }));
       await act(async () => fireEvent.click(button(label)));
       expect(screen.getByDisplayValue(key)).toBeTruthy();
       expect((button(proceed) as HTMLButtonElement).disabled).toBe(true);
@@ -692,6 +698,7 @@ describe("privacy choices", () => {
     const ops = nativeResponses();
     await start(true);
     expect(screen.getByText(/Encrypted sync folder/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Recovery", { selector: "summary" }));
     fireEvent.click(button("Export JSON"));
     expect(
       screen.getByRole("dialog", { name: /readable history/ }),
