@@ -153,6 +153,33 @@ test("the tree has one tab stop, navigates across squares and edits linked areas
     .selectOption({ label: "Second" });
   await expect(cell(40)).toHaveAttribute("tabindex", "0");
   await expect(cell(10)).toHaveText("Area 1");
+  await button("Today").click();
+  const preview = page.getByRole("button", { name: /Active grid/ });
+  await expect(preview).toContainText("Second");
+  await expect(preview).toContainText("No actions planned");
+  await page.reload();
+  await preview.click();
+  await expect(cell(40)).toHaveText("Second");
+  await page
+    .getByLabel("Goal", { exact: true })
+    .selectOption({ label: "First" });
+  await button("Today").click();
+  await expect(preview).toContainText("First");
+  await expect(preview).toContainText("1 of 2 actions complete");
+  await expect(preview.locator("[data-state]")).toHaveCount(81);
+  await expect(preview.locator('[data-state="complete"]')).toHaveCount(1);
+  await expect(
+    preview.locator(".mini-block").first().locator("span").nth(5),
+  ).toHaveAttribute("data-state", "complete");
+  await preview.press("Enter");
+  await cell(11).click();
+  await page
+    .getByRole("checkbox", { name: "Completed", exact: true })
+    .uncheck();
+  await button("Done").click();
+  await button("Today").click();
+  await expect(preview).toContainText("0 of 2 actions complete");
+  await expect(preview.locator('[data-state="complete"]')).toHaveCount(0);
 });
 
 test("weekly history excludes pre-start days and drills down from a longer period", async ({

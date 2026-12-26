@@ -50,11 +50,18 @@ function App() {
   }, []);
   const [page, show] = useState<Route>("Today");
   const [goal, select] = useState("");
+  const goalKey = planner.draftKey + ":selected-goal";
+  useEffect(() => {
+    if (loaded) select(localStorage.getItem(goalKey) || "");
+  }, [loaded, goalKey]);
   const { appearance, dark, choose } = useTheme();
   const theme = () => choose(dark ? "light" : "dark");
   const go: Go = (route, id) => {
     show(route);
-    if (id) select(id);
+    if (id) {
+      select(id);
+      localStorage.setItem(goalKey, id);
+    }
   };
   const status = native ? syncLabel(data) : "Browser preview";
   const Status =
@@ -126,10 +133,13 @@ function App() {
                 </button>
               </footer>
             </aside>
-            <div className="scroll" key={page}>
+            <div
+              className={page === "Today" ? "scroll today-view" : "scroll"}
+              key={page}
+            >
               <section className="page">
                 {page === "Today" ? (
-                  <Today go={go} />
+                  <Today go={go} goal={goal} />
                 ) : page === "Goals" ? (
                   <Goals go={go} />
                 ) : page === "Goal grid" ? (

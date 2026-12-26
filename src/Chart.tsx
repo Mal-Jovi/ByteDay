@@ -1,10 +1,12 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useApp, fresh, done, type Row } from "./store";
+import { cells, areas } from "./gridLayout";
 import { Add, List, type Go } from "./Planner";
 export function Chart({ goal, go }: { goal: string; go: Go }) {
   const { of } = useApp();
   const goals = of("goal");
-  const g = goals.find((g) => g.id === goal) || goals[0];
+  const g =
+    goals.find((g) => g.id === goal) || goals.find((g) => !done(g)) || goals[0];
   if (!g)
     return (
       <>
@@ -20,8 +22,6 @@ export function Chart({ goal, go }: { goal: string; go: Go }) {
   return <PlanningTree key={g.id} g={g} goals={goals} go={go} />;
 }
 
-const cells = Array.from({ length: 9 }, (_, i) => i);
-const areas = cells.filter((i) => i !== 4);
 const displayNumber = (slot: number) => (slot > 4 ? slot : slot + 1);
 // The DOM groups each three-by-three square. Keyboard movement follows
 // visual rows and columns across the borders of those squares.

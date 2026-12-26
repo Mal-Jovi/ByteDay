@@ -19,6 +19,7 @@ import {
   titles,
 } from "./store";
 import { eligible, routineStart } from "./history";
+import { ActiveGrid } from "./ActiveGrid";
 import { Landscape } from "./Landscape";
 export type Route =
   | "Today"
@@ -158,9 +159,10 @@ export function List({
     </section>
   );
 }
-export function Today({ go }: { go: Go }) {
+export function Today({ go, goal }: { go: Go; goal: string }) {
   const { of, today, edit, find } = useApp();
   const goals = of("goal").filter((g) => !done(g));
+  const activeGoal = goals.find((g) => g.id === goal) || goals[0];
   const tasks = of("task")
     .filter(
       (t) =>
@@ -183,6 +185,12 @@ export function Today({ go }: { go: Go }) {
           </h1>
           <small>{format(today, true)}</small>
         </div>
+        {activeGoal && (
+          <ActiveGrid
+            goal={activeGoal}
+            open={() => go("Goal grid", activeGoal.id)}
+          />
+        )}
         <Add kind="task" />
       </div>
       <div className="panorama" aria-hidden="true">
