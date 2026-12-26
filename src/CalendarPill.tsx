@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CaretRight } from "./icons";
 
 const weekdays = ["M", "T", "W", "Th", "F", "S", "S"];
@@ -42,6 +42,15 @@ function Meter({
 
 export function CalendarPill({ today }: { today: string }) {
   const [expanded, setExpanded] = useState(false);
+  const pill = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!expanded) return;
+    const dismiss = (event: PointerEvent) => {
+      if (!pill.current?.contains(event.target as Node)) setExpanded(false);
+    };
+    document.addEventListener("pointerdown", dismiss, true);
+    return () => document.removeEventListener("pointerdown", dismiss, true);
+  }, [expanded]);
   const date = new Date(today + "T12:00:00");
   const year = date.getFullYear();
   const month = date.getMonth();
@@ -54,6 +63,7 @@ export function CalendarPill({ today }: { today: string }) {
     <div className="calendar-dock">
       <div
         className={"calendar-pill" + (expanded ? " is-expanded" : "")}
+        ref={pill}
         role="group"
         aria-label={"Calendar progress for " + today}
         onKeyDown={(e) => {
@@ -62,11 +72,11 @@ export function CalendarPill({ today }: { today: string }) {
       >
         <svg
           className="calendar-crest"
-          viewBox="0 0 72 10"
+          viewBox="0 0 72 12"
           aria-hidden="true"
           focusable="false"
         >
-          <path d="M-2 8.5 H1 C16 8.5 23 2.5 36 2.5 S56 8.5 71 8.5 H74 V13 H-2 Z" />
+          <path d="M-2 10.5 H1 C16 10.5 23 2.5 36 2.5 S56 10.5 71 10.5 H74 V15 H-2 Z" />
         </svg>
         <button
           className="calendar-toggle"

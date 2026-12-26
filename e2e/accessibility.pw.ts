@@ -41,7 +41,19 @@ test("keyboard entry, chart progress, modal focus and rating selection", async (
   await expect(
     page.getByRole("group", { name: "Planning tree" }).getByRole("button"),
   ).toHaveCount(81);
-  await button("Journal").press("Enter");
+  await button("Today").click();
+  await button("New task").click();
+  await title.fill("Walk home");
+  const editorGoal = page.getByRole("combobox", { name: "Goal", exact: true });
+  await editorGoal.click();
+  await page.getByRole("option", { name: "Evening walk" }).click();
+  await expect(editorGoal).toHaveText("Evening walk");
+  await editorGoal.click();
+  await page.getByRole("option", { name: "No goal" }).click();
+  await expect(editorGoal).toHaveText("No goal");
+  await button("Done").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await button("Journal").click();
   await button("Write reflection").press("Enter");
   await expect(
     page.getByRole("dialog", { name: /Daily reflection/ }),
@@ -162,9 +174,8 @@ test("the tree has one tab stop, navigates across squares and edits linked areas
   await button("Full grid").click();
   await expect(cell(11)).toBeFocused();
   await audit(page);
-  await page
-    .getByRole("combobox", { name: "Goal", exact: true })
-    .selectOption({ label: "Second" });
+  await page.getByRole("combobox", { name: "Goal", exact: true }).click();
+  await page.getByRole("option", { name: "Second", exact: true }).click();
   await expect(cell(40)).toHaveAttribute("tabindex", "0");
   await expect(cell(10)).toHaveText("Area 1");
   await button("Today").click();
@@ -174,9 +185,8 @@ test("the tree has one tab stop, navigates across squares and edits linked areas
   await page.reload();
   await preview.click();
   await expect(cell(40)).toHaveText("Second");
-  await page
-    .getByLabel("Goal", { exact: true })
-    .selectOption({ label: "First" });
+  await page.getByLabel("Goal", { exact: true }).click();
+  await page.getByRole("option", { name: "First", exact: true }).click();
   await button("Today").click();
   await expect(preview).toContainText("First");
   await expect(preview).toContainText("1 of 2 actions complete");
@@ -227,12 +237,23 @@ test("weekly history excludes pre-start days and drills down from a longer perio
   await expect(page.getByText("No eligible check-ins")).toBeVisible();
   await button("Next week").click();
   const period = page.getByRole("combobox", { name: "Reporting period" });
-  await expect(period.locator("option")).toHaveText([
+  const trigger = await period.boundingBox();
+  await period.press("Enter");
+  await expect(page.getByRole("option")).toHaveText([
     "Week",
     "Month",
     "Quarter",
   ]);
-  await period.selectOption({ label: "Quarter" });
+  const menu = await page.getByRole("listbox").boundingBox();
+  expect(menu!.y).toBeGreaterThanOrEqual(trigger!.y + trigger!.height);
+  await expect(
+    page.getByRole("option", { name: "Week", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(
+    page.getByRole("option", { name: "Quarter", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
   const week = page.getByRole("button", { name: /Review week ending/ });
   await expect(week).toHaveCount(12);
   await audit(page);
@@ -501,6 +522,11 @@ test("calendar pill shows weekdays, four week buckets and actual month lengths",
     await expect(detail.locator(".month-day[aria-current=date]")).toHaveText(
       String(values[2]),
     );
+    await detail.locator("h2").first().click();
+    await expect(expand).toHaveCount(0);
+    await page.getByRole("heading", { name: "Today." }).click();
+    await expect(expand).toHaveAttribute("aria-expanded", "false");
+    await expand.press("Enter");
     await page.keyboard.press("Escape");
     await expect(expand).toHaveAttribute("aria-expanded", "false");
   }

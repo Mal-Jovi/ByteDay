@@ -1,3 +1,4 @@
+import { Dropdown } from "./Dropdown";
 import {
   useEffect,
   useLayoutEffect,
@@ -157,17 +158,15 @@ function PlanningTree({ g, goals, go }: { g: Row; goals: Row[]; go: Go }) {
         <h1>Goal Grid</h1>
         {!detail && <GridHint />}
       </div>
-      <select
-        aria-label="Goal"
+      <Dropdown
+        label="Goal"
         value={g.id}
-        onChange={(e) => go("Goal Grid", e.target.value)}
-      >
-        {goals.map((r) => (
-          <option key={r.id} value={r.id}>
-            {r.fields.title}
-          </option>
-        ))}
-      </select>
+        onChange={(id) => go("Goal Grid", id)}
+        options={goals.map((goal) => ({
+          value: goal.id,
+          label: goal.fields.title,
+        }))}
+      />
       {!detail && (
         <>
           <small>

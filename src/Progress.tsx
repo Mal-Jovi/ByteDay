@@ -1,3 +1,4 @@
+import { Dropdown } from "./Dropdown";
 import { useMemo, useState } from "react";
 import { CaretLeft, CaretRight, Check, WarningCircle } from "./icons";
 import { format, useApp } from "./store";
@@ -30,18 +31,16 @@ export function Progress({ go }: { go: Go }) {
     <>
       <div className="line">
         <h1>Progress</h1>
-        <div className="period-select">
-          <select
-            aria-label="Reporting period"
-            value={weeks}
-            onChange={(e) => setWeeks(Number(e.target.value))}
-          >
-            <option value={1}>Week</option>
-            <option value={4}>Month</option>
-            <option value={12}>Quarter</option>
-          </select>
-          <CaretRight aria-hidden="true" />
-        </div>
+        <Dropdown
+          label="Reporting period"
+          value={String(weeks)}
+          onChange={(value) => setWeeks(Number(value))}
+          options={[
+            { value: "1", label: "Week" },
+            { value: "4", label: "Month" },
+            { value: "12", label: "Quarter" },
+          ]}
+        />
       </div>
       <div className="line period">
         <strong aria-live="polite">

@@ -15,6 +15,7 @@
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",
     "@phosphor-icons/react": "^2.1.10",
+    "@radix-ui/react-select": "^2.5.2",
     "@tauri-apps/api": "^2.13.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
