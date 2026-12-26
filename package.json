@@ -14,7 +14,6 @@
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",
-    "@fontsource/instrument-serif": "^5.3.1",
     "@phosphor-icons/react": "^2.1.10",
     "@tauri-apps/api": "^2.13.0",
     "react": "^19.3.1",

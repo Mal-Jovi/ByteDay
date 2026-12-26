@@ -1,3 +1,4 @@
+import frauncesLicense from "./assets/fraunces/OFL.txt?raw";
 import { Updates } from "./Updates";
 import { useState } from "react";
 import { Protection, type ProtectionMode } from "./Protection";
@@ -234,6 +235,10 @@ export function Settings({ theme }: { theme: () => void }) {
           </button>
         ))}
       </div>
+      <details>
+        <summary>Fraunces font license</summary>
+        <p>{frauncesLicense}</p>
+      </details>
     </>
   );
 }

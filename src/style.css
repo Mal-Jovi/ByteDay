@@ -1,3 +1,10 @@
+@font-face {
+  font-family: "Fraunces";
+  src: url("./assets/fraunces/Fraunces.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
 :root {
   --paper: #fbfaf6;
   --panel: #f1f0e9;
@@ -7,7 +14,7 @@
   --accent: #b83e1c;
   --sun: #e4562d;
   --wash: #f4e6dc;
-  --serif: "Instrument Serif", Georgia, serif;
+  --serif: "Fraunces", Georgia, serif;
   color-scheme: light;
   font:
     15px "DM Sans Variable",
@@ -81,15 +88,18 @@ svg {
 h1,
 h2,
 .brand {
-  font: 400 56px/1.04 var(--serif);
-  letter-spacing: -0.028em;
+  font: 500 52px/1.08 var(--serif);
+  font-optical-sizing: auto;
+  font-variation-settings: "SOFT" 35, "WONK" 0;
+  letter-spacing: -0.03em;
 }
 h1 span,
 .brand svg {
   color: var(--sun);
 }
 h2 {
-  font-size: 32px;
+  font-size: 29px;
+  font-weight: 450;
   margin: 32px 0 15px;
 }
 h2::first-letter,

@@ -27,7 +27,6 @@ import { Chart } from "./Chart";
 import { Progress } from "./Progress";
 import { Editor } from "./Editor";
 import "@fontsource-variable/dm-sans";
-import "@fontsource/instrument-serif/latin.css";
 import "./style.css";
 const pages = {
   Today: SquaresFour,

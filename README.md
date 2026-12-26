@@ -2,6 +2,8 @@
 
 ByteDay is an open-source desktop planner, activity log, and habit tracker for macOS and Windows. Plan goals on a grid, track routines and tasks, and review progress in your journal. Each installation has its own SQLite database. No account, hosted API or subscription is required. The application includes its fonts and artwork so it can start offline.
 
+The app title and headings use [Fraunces](https://github.com/undercasetype/Fraunces), bundled for offline use. Its [copyright notice and SIL Open Font License 1.1](src/assets/fraunces/OFL.txt) are also available under **Settings → Fraunces font license**.
+
 ## Run and build
 
 Install Node.js 22.12+ or 24, npm and a recent stable Rust toolchain. On macOS install Xcode Command Line Tools. On Windows use the MSVC Rust toolchain, Visual Studio Build Tools with Desktop development with C++, the Windows SDK and WebView2. Run these commands from the project root.
