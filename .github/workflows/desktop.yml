@@ -2,14 +2,6 @@ name: Desktop validation
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
-  workflow_dispatch:
-  workflow_call:
-    inputs:
-      signed_build_follows:
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -53,7 +45,6 @@ jobs:
       - run: cargo clippy --locked --release --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --locked --release --manifest-path src-tauri/Cargo.toml
       - name: Build unsigned desktop package
-        if: ${{ !inputs.signed_build_follows }}
         run: npm run tauri build -- --bundles ${{ matrix.bundle }}
 
   release-checks:

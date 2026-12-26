@@ -3,8 +3,6 @@ name: ByteDay release
 on:
   push:
     tags: ['v*']
-    branches: [main]
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,32 +11,7 @@ concurrency:
   group: release-${{ github.ref }}
 
 jobs:
-  # One-time v0.1.4 launch from the reviewed merge. Never move an existing tag.
-  tag-v014:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == '5b01df8ec402f68873e3c509cd9a181827c0cbdf'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-      actions: write
-    steps:
-      - name: Create v0.1.4 and dispatch the signed release on that tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/tags/v0.1.4 -f sha="$GITHUB_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.1.4" --jq .object.sha)" = "$GITHUB_SHA"
-          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/dispatches" -f ref=v0.1.4
-
-  validate:
-    if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || github.ref == 'refs/tags/v0.1.4')
-    uses: ./.github/workflows/desktop.yml
-    with:
-      signed_build_follows: true
-
   build:
-    needs: validate
     permissions:
       contents: write
     environment: updater-signing
