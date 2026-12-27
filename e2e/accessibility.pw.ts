@@ -543,3 +543,43 @@ test("calendar pill shows weekdays, four week buckets and actual month lengths",
     await expect(expand).toHaveAttribute("aria-expanded", "false");
   }
 });
+
+test("switching goal grids preserves the Windows frame and scroll position", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1100, height: 580 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start on this device" }).click();
+  await page.evaluate(() =>
+    document.documentElement.classList.add("windows-frame"),
+  );
+  await page.getByRole("button", { name: "Goals", exact: true }).click();
+  for (const name of ["First grid", "Second grid"]) {
+    await page.getByRole("button", { name: "New goal" }).click();
+    await page.getByRole("textbox", { name: "Title" }).fill(name);
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+  }
+  await page
+    .getByRole("button", { name: "Open planning tree for First grid" })
+    .click();
+  const pane = page.locator(".scroll");
+  const position = () =>
+    pane.evaluate((el) => ({
+      top: el.getBoundingClientRect().top,
+      scroll: el.scrollTop,
+      windowScroll: window.scrollY,
+    }));
+  await pane.evaluate((el) => {
+    el.scrollTop = 12;
+  });
+  const before = await position();
+  expect(before.scroll).toBeGreaterThan(0);
+  const trigger = page.getByRole("combobox", { name: "Goal", exact: true });
+  await trigger.click();
+  const second = page.getByRole("option", { name: "Second grid" });
+  await expect(second).toBeVisible();
+  expect(await position()).toEqual(before);
+  await second.click();
+  await expect(trigger).toHaveText("Second grid");
+  expect(await position()).toEqual(before);
+});

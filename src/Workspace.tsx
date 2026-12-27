@@ -1,4 +1,5 @@
 import frauncesLicense from "./assets/fraunces/OFL.txt?raw";
+import phosphorLicense from "./assets/phosphor/LICENSE.txt?raw";
 import {
   appearances,
   palettes,
@@ -294,9 +295,13 @@ export function Settings({
           ))}
         </div>
       </details>
-      <details className="font-license">
+      <details className="license">
         <summary>Fraunces font license</summary>
         <p>{frauncesLicense}</p>
+      </details>
+      <details className="license">
+        <summary>Phosphor Icons MIT license</summary>
+        <p>{phosphorLicense}</p>
       </details>
     </>
   );
