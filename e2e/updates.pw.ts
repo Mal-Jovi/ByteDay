@@ -36,6 +36,7 @@ async function desktop(page: Page, development = false, decorated = true) {
                 phase: "local",
                 last: "",
                 error: "",
+                ...JSON.parse(sessionStorage.syncState || "{}"),
               };
             if (command === "check_update") {
               sessionStorage.checks = String(
@@ -232,4 +233,60 @@ test("custom Windows controls operate across dialogs and sync icons align in bot
   expect(await page.evaluate(() => sessionStorage.windowCommand)).toBe(
     "plugin:window|close",
   );
+});
+
+test("sync indicator crossfades and holds successful completion for half a second", async ({
+  page,
+}) => {
+  const phase = async (phase: string, error = "") => {
+    await page.evaluate(
+      ({ phase, error }) => {
+        sessionStorage.syncState = JSON.stringify({
+          folder: "/sample",
+          last: "2026-12-01",
+          phase,
+          error,
+        });
+        window.dispatchEvent(new Event("focus"));
+      },
+      { phase, error },
+    );
+  };
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.clock.install({ time: new Date("2026-12-01T12:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-12-01T12:00:01Z"));
+  await desktop(page, true);
+  const status = page.locator("footer .sync-status");
+  await expect(status).toHaveAccessibleName(/Local only/);
+  await phase("synced");
+  await expect(status).toHaveAccessibleName(/Synced/);
+  await phase("checking");
+  await expect(status).toHaveAccessibleName(/Syncing/);
+  await expect(status.locator(".sync-label .sync-active")).toHaveCSS(
+    "transition-duration",
+    "0.25s",
+  );
+  await phase("synced");
+  await page.clock.runFor(499);
+  await expect(status).toHaveAccessibleName(/Syncing/);
+  await phase("importing");
+  await phase("publishing");
+  await page.clock.runFor(1000);
+  await expect(status).toHaveAccessibleName(/Syncing/);
+  await expect(status.locator(".sync-cloud")).toHaveCSS(
+    "filter",
+    /drop-shadow/,
+  );
+  await phase("synced");
+  await page.clock.runFor(499);
+  await expect(status).toHaveAccessibleName(/Syncing/);
+  await page.clock.runFor(1);
+  await expect(status).toHaveAccessibleName(/Synced/);
+  await phase("checking");
+  await expect(status).toHaveAccessibleName(/Syncing/);
+  await phase("synced");
+  await phase("offline", "Folder unavailable");
+  await expect(status).toHaveAccessibleName(/Folder offline/);
+  await page.clock.runFor(600);
+  await expect(status).toHaveAccessibleName(/Folder offline/);
 });

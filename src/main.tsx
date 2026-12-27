@@ -12,14 +12,10 @@ import {
   GearSix,
   Moon,
   Sun,
-  CloudCheck,
-  ArrowsClockwise,
-  HardDrives,
-  WarningCircle,
   X,
 } from "./icons";
 import { Context, usePlanner, native } from "./store";
-import { syncLabel } from "./syncStatus";
+import { SyncStatusButton } from "./SyncStatusButton";
 import { CalendarPill } from "./CalendarPill";
 import { DesktopFrame } from "./DesktopFrame";
 import { useTheme } from "./useTheme";
@@ -65,15 +61,6 @@ function App() {
       localStorage.setItem(goalKey, id);
     }
   };
-  const status = native ? syncLabel(data) : "Browser preview";
-  const Status =
-    issues.length || data.error
-      ? WarningCircle
-      : !data.folder
-        ? HardDrives
-        : status === "Synced"
-          ? CloudCheck
-          : ArrowsClockwise;
   return (
     <UpdateProvider enabled={native && loaded && !data.development}>
       <Context.Provider value={planner}>
@@ -115,21 +102,13 @@ function App() {
                 })}
               </nav>
               <footer>
-                <button className="sync-status" onClick={() => go("Settings")}>
-                  <Status />
-                  <span>
-                    <span>{status}</span>
-                    {issues.length > 0 && (
-                      <small>
-                        {issues.length}{" "}
-                        {issues.length === 1 ? "conflict" : "conflicts"}
-                      </small>
-                    )}
-                    {version && (
-                      <small className="app-version">v{version}</small>
-                    )}
-                  </span>
-                </button>
+                <SyncStatusButton
+                  data={data}
+                  preview={!native}
+                  conflicts={issues.length}
+                  version={version}
+                  onClick={() => go("Settings")}
+                />
                 <button aria-label="Switch theme" onClick={theme}>
                   {dark ? <Sun /> : <Moon />}
                 </button>

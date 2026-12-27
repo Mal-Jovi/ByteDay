@@ -7,7 +7,7 @@ export { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
 export { ChartBar } from "@phosphor-icons/react/dist/csr/ChartBar";
 export { Check } from "@phosphor-icons/react/dist/csr/Check";
 export { CheckSquare } from "@phosphor-icons/react/dist/csr/CheckSquare";
-export { CloudCheck } from "@phosphor-icons/react/dist/csr/CloudCheck";
+export { Cloud } from "@phosphor-icons/react/dist/csr/Cloud";
 export { Desktop } from "@phosphor-icons/react/dist/csr/Desktop";
 export { FolderOpen } from "@phosphor-icons/react/dist/csr/FolderOpen";
 export { FolderPlus } from "@phosphor-icons/react/dist/csr/FolderPlus";

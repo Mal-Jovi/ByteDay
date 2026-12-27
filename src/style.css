@@ -330,6 +330,36 @@ footer button {
 footer .sync-status {
   align-items: flex-start;
 }
+.sync-label {
+  display: inline-grid;
+}
+.sync-label > span {
+  grid-area: 1 / 1;
+}
+.sync-idle,
+.sync-active {
+  transition: opacity 250ms ease-in-out;
+}
+.sync-active,
+.sync-status[data-syncing="true"] .sync-idle {
+  opacity: 0;
+}
+.sync-status[data-syncing="true"] .sync-active {
+  opacity: 1;
+}
+.sync-cloud {
+  transition: filter 250ms ease-in-out;
+}
+.sync-status[data-syncing="true"] .sync-cloud {
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--sun) 55%, transparent));
+}
+@media (prefers-reduced-motion: reduce) {
+  .sync-idle,
+  .sync-active,
+  .sync-cloud {
+    transition: none;
+  }
+}
 footer .app-version {
   margin-top: 2px;
   font-size: 11px;
