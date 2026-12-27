@@ -1478,8 +1478,9 @@ label .dropdown-trigger {
   margin: 6px 0;
   cursor: pointer;
 }
-.dock-icon-settings input {
+.dock-icon-settings input[role="switch"] {
   appearance: none;
+  flex: none;
   width: 32px;
   height: 18px;
   padding: 2px;
