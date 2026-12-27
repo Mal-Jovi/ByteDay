@@ -1,3 +1,6 @@
+import type { Palette } from "./useTheme";
+import { readJournalPhotoCounts } from "./persistence";
+import { JournalPhotos } from "./JournalPhotos";
 import {
   ArrowUpRight,
   Plus,
@@ -7,7 +10,7 @@ import {
   GridNine,
   WarningCircle,
 } from "./icons";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   useApp,
   Kind,
@@ -159,7 +162,15 @@ export function List({
     </section>
   );
 }
-export function Today({ go, goal }: { go: Go; goal: string }) {
+export function Today({
+  go,
+  goal,
+  palette,
+}: {
+  go: Go;
+  goal: string;
+  palette: Palette;
+}) {
   const { of, today, edit, find } = useApp();
   const goals = of("goal").filter((g) => !done(g));
   const activeGoal = goals.find((g) => g.id === goal) || goals[0];
@@ -176,6 +187,7 @@ export function Today({ go, goal }: { go: Go; goal: string }) {
   const completed = tasks.filter((t) => done(t) && !t.conflicts.length);
   const routines = of("routine").filter((r) => eligible(r, today, today));
   const journal = find(fresh("journal", { date: today }, today));
+  const hasReflection = journal.heads.length > 0 && !journal.deleted;
   return (
     <>
       <div className="line today-heading">
@@ -194,7 +206,7 @@ export function Today({ go, goal }: { go: Go; goal: string }) {
         <Add kind="task" />
       </div>
       <div className="panorama" aria-hidden="true">
-        <Landscape />
+        <Landscape palette={palette} />
       </div>
       <div className="columns agenda">
         <section>
@@ -232,11 +244,17 @@ export function Today({ go, goal }: { go: Go; goal: string }) {
           Create a goal
         </button>
       )}
-      <button className="reflection" onClick={() => edit(journal)}>
-        <PencilSimple />
-        {journal.heads.length ? "Review" : "Write"} today’s reflection{" "}
-        <ArrowUpRight />
-      </button>
+      <JournalPhotos
+        key={journal.id + journal.heads.join(",")}
+        journal={hasReflection ? journal.id : null}
+        leadingTile={
+          <button className="reflection" onClick={() => edit(journal)}>
+            <PencilSimple aria-hidden="true" />
+            <ArrowUpRight aria-hidden="true" />
+            <span>{hasReflection ? "Review" : "Write"} today’s reflection</span>
+          </button>
+        }
+      />
     </>
   );
 }
@@ -365,7 +383,21 @@ export function Plan() {
   );
 }
 export function Journal() {
-  const { of, edit, today, find } = useApp();
+  const { of, edit, editing, today, find } = useApp();
+  const [dragging, setDragging] = useState(false);
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (editing) return;
+    let current = true;
+    readJournalPhotoCounts()
+      .then((result) => {
+        if (current) setCounts(result);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [editing]);
   const [day, choose] = useState(today);
   const entries = of("journal").sort((a, b) =>
     b.fields.date.localeCompare(a.fields.date),
@@ -388,7 +420,32 @@ export function Journal() {
           onChange={(e) => choose(e.target.value || today)}
         />
       </div>
-      <section className="journal-day" aria-label="Selected day">
+      <section
+        className={"journal-day" + (dragging ? " is-dragging" : "")}
+        aria-label="Selected day"
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes("Files")) {
+            e.preventDefault();
+            setDragging(true);
+          }
+        }}
+        onDragLeave={(e) => {
+          if (!(
+            e.relatedTarget instanceof Node &&
+            e.currentTarget.contains(e.relatedTarget)
+          ))
+            setDragging(false);
+        }}
+        onDrop={(e) => {
+          if (!e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          setDragging(false);
+          edit(
+            selected ?? find(fresh("journal", { date: day }, day)),
+            Array.from(e.dataTransfer.files),
+          );
+        }}
+      >
         <h2>{format(day, true)}</h2>
         {selected ? (
           <>
@@ -404,9 +461,15 @@ export function Journal() {
                   </div>
                 ),
             )}
+            <JournalPhotos
+              key={selected.id + selected.heads.join(",")}
+              journal={selected.id}
+            />
           </>
         ) : (
-          <p>No reflection for this day yet.</p>
+          <p>
+            No reflection for this day yet. Write a note or drop a photo here.
+          </p>
         )}
         <button
           className="primary"
@@ -431,10 +494,19 @@ export function Journal() {
           onClick={() => edit(r)}
         >
           <strong>{format(r.fields.date, true)}</strong>
+          {counts[r.id] > 0 && (
+            <small>
+              {counts[r.id]} {counts[r.id] === 1 ? "photo" : "photos"}
+            </small>
+          )}
           {r.fields.rating && <small>{r.fields.rating} / 5</small>}
           <span>
             {prompts.map(([key]) => r.fields[key]?.trim()).find(Boolean) ||
-              (r.fields.rating ? "Rated reflection" : "No written reflection")}
+              (counts[r.id]
+                ? ""
+                : r.fields.rating
+                  ? "Rated reflection"
+                  : "No written reflection")}
           </span>
         </button>
       ))}

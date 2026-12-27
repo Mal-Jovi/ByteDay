@@ -1,5 +1,11 @@
 import frauncesLicense from "./assets/fraunces/OFL.txt?raw";
-import { appearances, type Appearance } from "./useTheme";
+import phosphorLicense from "./assets/phosphor/LICENSE.txt?raw";
+import {
+  appearances,
+  palettes,
+  type Palette,
+  type Appearance,
+} from "./useTheme";
 import { Updates } from "./Updates";
 import { useState } from "react";
 import { Protection, type ProtectionMode } from "./Protection";
@@ -42,13 +48,13 @@ const options = [
     FolderOpen,
   ],
 ] as const;
-export function Welcome() {
+export function Welcome({ palette }: { palette: Palette }) {
   const { action, report } = useApp();
   const [mode, setMode] = useState<ProtectionMode | null>(null);
   return (
     <main className="welcome">
       <div className="art">
-        <Landscape />
+        <Landscape palette={palette} />
         <Brand />
         <div className="caption">everything jovi</div>
       </div>
@@ -104,8 +110,12 @@ export function Welcome() {
 export function Settings({
   appearance,
   choose,
+  palette,
+  choosePalette,
 }: {
   appearance: Appearance;
+  palette: Palette;
+  choosePalette: (value: Palette) => void;
   choose: (value: Appearance) => void;
 }) {
   const { action, data: d, issues, save, report, merges } = useApp();
@@ -210,6 +220,32 @@ export function Settings({
           ))}
         </div>
       </div>
+      <fieldset className="palette-picker">
+        <legend>Color palette</legend>
+        <div className="palette-options">
+          {(Object.keys(palettes) as Palette[]).map((value) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="palette"
+                checked={palette === value}
+                onChange={() => choosePalette(value)}
+              />
+              <span
+                aria-hidden="true"
+                className="palette-swatches"
+                data-palette={value}
+              >
+                <i />
+                <i />
+                <i />
+                <i />
+              </span>
+              {palettes[value]}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       {native && !d.development && <Updates />}
       <details className="recovery">
         <summary>Recovery</summary>
@@ -259,9 +295,13 @@ export function Settings({
           ))}
         </div>
       </details>
-      <details className="font-license">
+      <details className="license">
         <summary>Fraunces font license</summary>
         <p>{frauncesLicense}</p>
+      </details>
+      <details className="license">
+        <summary>Phosphor Icons MIT license</summary>
+        <p>{phosphorLicense}</p>
       </details>
     </>
   );

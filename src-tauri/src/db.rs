@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY,record TEXT NOT NULL,json 
 CREATE INDEX IF NOT EXISTS by_record ON events(record);
 CREATE INDEX IF NOT EXISTS pending ON events(sent) WHERE sent=0;")?;
     crate::checkpoint::init(&c)?;
+    crate::photos::init(&c)?;
     c.execute(
         "INSERT OR IGNORE INTO config VALUES ('device',?1)",
         [Id::new_v4().to_string()],
@@ -91,8 +92,18 @@ pub fn insert(c: &Connection, e: &Event, sent: bool) -> Result<()> {
     }
     Ok(())
 }
+#[cfg(test)]
 pub fn edit(c: &mut Connection, input: Edit) -> Result<Id> {
+    edit_with_photos(c, input, None)
+}
+
+pub fn edit_with_photos(
+    c: &mut Connection,
+    input: Edit,
+    photos: Option<crate::photos::PhotoChange>,
+) -> Result<Id> {
     let tx = write_transaction(c)?;
+    let is_journal = input.kind == "journal";
     let history = events(&tx, Some(input.id))?;
     // Invalid and incomplete branches cannot block edits to a valid frontier.
     let (mut row, _) = view(history.iter().collect());
@@ -155,6 +166,13 @@ pub fn edit(c: &mut Connection, input: Edit) -> Result<Id> {
         },
         false,
     )?;
+    if let Some(change) = photos {
+        ensure!(
+            is_journal && !input.deleted,
+            "Photos require an active reflection."
+        );
+        crate::photos::replace(&tx, input.id, change)?;
+    }
     tx.commit()?;
     Ok(id)
 }

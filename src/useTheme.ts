@@ -2,6 +2,13 @@ import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 export const appearances = ["system", "light", "dark"] as const;
 export type Appearance = (typeof appearances)[number];
+export const palettes = {
+  classic: "Classic",
+  evergreen: "Evergreen",
+  lavender: "Lavender",
+  monochrome: "Lunar",
+} as const;
+export type Palette = keyof typeof palettes;
 const systemQuery = "(prefers-color-scheme: dark)";
 
 function subscribe(change: () => void) {
@@ -15,6 +22,13 @@ export function useTheme() {
     const saved = localStorage.getItem("byteday:theme");
     return saved === "light" || saved === "dark" ? saved : "system";
   });
+  const [palette, setPalette] = useState<Palette>(() => {
+    const saved = localStorage.getItem("byteday:palette");
+    return (
+      Object.keys(palettes).find((key): key is Palette => key === saved) ??
+      "classic"
+    );
+  });
   const systemDark = useSyncExternalStore(
     subscribe,
     () => matchMedia(systemQuery).matches,
@@ -24,12 +38,13 @@ export function useTheme() {
   useLayoutEffect(() => {
     const root = document.documentElement;
     const next = dark ? "dark" : "light";
-    if (root.dataset.theme === next) return;
+    if (root.dataset.theme === next && root.dataset.palette === palette) return;
     const animate =
       root.hasAttribute("data-theme") &&
       !matchMedia("(prefers-reduced-motion: reduce)").matches;
     root.classList.toggle("theme-fade", animate);
     root.dataset.theme = next;
+    root.dataset.palette = palette;
     if (!animate) return;
     const timeout = window.setTimeout(
       () => root.classList.remove("theme-fade"),
@@ -39,11 +54,15 @@ export function useTheme() {
       clearTimeout(timeout);
       root.classList.remove("theme-fade");
     };
-  }, [dark]);
+  }, [dark, palette]);
 
   function choose(next: Appearance) {
     localStorage.setItem("byteday:theme", next);
     setAppearance(next);
   }
-  return { appearance, dark, choose };
+  function choosePalette(next: Palette) {
+    localStorage.setItem("byteday:palette", next);
+    setPalette(next);
+  }
+  return { appearance, dark, choose, palette, choosePalette };
 }

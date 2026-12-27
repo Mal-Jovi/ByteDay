@@ -23,11 +23,15 @@ const labels: Record<SyncPhase, string> = {
   synced: "Synced",
 };
 
+export function syncPhase(data: Snapshot): SyncPhase {
+  if (!data.folder) return "local";
+  if (data.phase === "offline") return "offline";
+  if (data.error) return "failed";
+  if (data.phase !== "synced") return data.phase;
+  if (data.pending) return "pending";
+  return data.last ? "synced" : "queued";
+}
+
 export function syncLabel(data: Snapshot): string {
-  if (!data.folder) return labels.local;
-  if (data.phase === "offline") return labels.offline;
-  if (data.error) return labels.failed;
-  if (data.phase !== "synced") return labels[data.phase];
-  if (data.pending) return labels.pending;
-  return data.last ? labels.synced : labels.queued;
+  return labels[syncPhase(data)];
 }

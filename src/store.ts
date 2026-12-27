@@ -1,3 +1,4 @@
+import type { PhotoChange } from "./journalPhoto";
 import {
   createContext,
   useContext,
@@ -40,6 +41,7 @@ function draftStorageKey(snapshot: Snapshot) {
 }
 export function usePlanner() {
   const initialized = useRef(false);
+  const [droppedPhotos, setDroppedPhotos] = useState<File[]>([]);
   const [merges, setMerges] = useState<Record<string, MergeDraft>>({});
   const latestMerges = useRef(merges);
   const [mergeError, setMergeError] = useState("");
@@ -165,8 +167,9 @@ export function usePlanner() {
     fields: Fields,
     deleted = false,
     resolve = false,
+    photos?: PhotoChange,
   ) {
-    const id = await storage.save(r, fields, deleted, resolve);
+    const id = await storage.save(r, fields, deleted, resolve, photos);
     await refresh();
     return id;
   }
@@ -236,7 +239,11 @@ export function usePlanner() {
     action,
     save,
     editing,
-    edit,
+    droppedPhotos,
+    edit: (row: Row | null, files: File[] = []) => {
+      setDroppedPhotos(files);
+      edit(row);
+    },
     toggle,
     today,
     find,

@@ -1,3 +1,4 @@
+import type { PhotoChange } from "./journalPhoto";
 import { confirmAction } from "./confirm";
 import { useEffect, useRef, useState } from "react";
 import { Row, Fields, titles, useApp } from "./store";
@@ -52,11 +53,11 @@ export function useEditor(row: Row) {
       clearTimeout(timer.current);
     }
   }, [conflict]);
-  function flush() {
+  function flush(photos?: PhotoChange) {
     clearTimeout(timer.current);
     chain.current = chain.current.then(async () => {
       const next = latest.current;
-      if (next === saved.current) return true;
+      if (next === saved.current && !photos) return true;
       if (reviewing.current) return false;
       if (!journal && !next.title?.trim()) {
         fail("Enter a title to save");
@@ -65,7 +66,7 @@ export function useEditor(row: Row) {
       }
       try {
         setWriting(true);
-        const id = await save(current.current, next);
+        const id = await save(current.current, next, false, false, photos);
         current.current = { ...current.current, heads: [id], deleted: false };
         saved.current = next;
         if (next === latest.current) localStorage.removeItem(draftKey);
@@ -165,6 +166,7 @@ export function useEditor(row: Row) {
   }
   return {
     fields,
+    savePhotos: flush,
     change,
     writing,
     deleting,

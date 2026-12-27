@@ -15,6 +15,7 @@
       {
         "title": "ByteDay",
         "hiddenTitle": true,
+        "dragDropEnabled": false,
         "width": 1210,
         "height": 810,
         "minWidth": 840,
