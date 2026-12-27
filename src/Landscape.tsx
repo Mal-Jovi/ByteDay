@@ -1,20 +1,85 @@
 import { useEffect, useRef } from "react";
 
+import type { Palette } from "./useTheme";
+
+const artwork = {
+  classic: {
+    sun: "#e25430",
+    ink: "#393d3555",
+    light: {
+      sky: "#eae7dc",
+      ridges: [
+        "#c8c6b9",
+        "#aaada1",
+        "#898f84",
+        "#676e64",
+        "#414a43",
+        "#252c29",
+      ],
+    },
+    dark: {
+      sky: "#292a26",
+      ridges: [
+        "#636359",
+        "#525349",
+        "#41443d",
+        "#363933",
+        "#272b27",
+        "#171a17",
+      ],
+    },
+  },
+  evergreen: {
+    sun: "#198458",
+    ink: "#35353555",
+    light: {
+      sky: "#eff3f8",
+      ridges: [
+        "#d5d5d5",
+        "#aeaeae",
+        "#858585",
+        "#595959",
+        "#2e2e2e",
+        "#000000",
+      ],
+    },
+    dark: {
+      sky: "#222222",
+      ridges: [
+        "#767676",
+        "#595959",
+        "#434343",
+        "#303030",
+        "#181818",
+        "#000000",
+      ],
+    },
+  },
+};
+
 // Draw the landscape at the panel's actual pixel density. Fixed seed keeps the
 // ridgelines and paper grain stable across theme changes and window resizes.
-export function Landscape() {
+export function Landscape({ palette }: { palette: Palette }) {
   return (
     <>
-      <LandscapeLayer dark={false} />
-      <LandscapeLayer dark />
+      <LandscapeLayer dark={false} palette={palette} />
+      <LandscapeLayer dark palette={palette} />
     </>
   );
 }
-function LandscapeLayer({ dark }: { dark: boolean }) {
+function LandscapeLayer({
+  dark,
+  palette,
+}: {
+  dark: boolean;
+  palette: Palette;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const el = ref.current!,
       ctx = el.getContext("2d")!;
+    const colors = artwork[palette];
+    const { sky, ridges } = dark ? colors.dark : colors.light;
     const draw = () => {
       const w = el.clientWidth,
         h = el.clientHeight;
@@ -29,7 +94,7 @@ function LandscapeLayer({ dark }: { dark: boolean }) {
       const x = w * (wide ? 0.75 : 0.59),
         y = h * (wide ? 0.44 : 0.427),
         r = Math.min(w * 0.205, h * (wide ? 0.29 : 0.158));
-      ctx.fillStyle = dark ? "#292a26" : "#eae7dc";
+      ctx.fillStyle = sky;
       ctx.fillRect(0, 0, w, h);
       const line = (
         color: string,
@@ -45,7 +110,7 @@ function LandscapeLayer({ dark }: { dark: boolean }) {
         ctx.lineTo(bx, by);
         ctx.stroke();
       };
-      const ink = dark ? "#ffffff55" : "#393d3555";
+      const ink = dark ? "#ffffff55" : colors.ink;
       for (const a of [1.27, 1.31, 1.84]) {
         ctx.beginPath();
         ctx.arc(x, y, r * a, 0, 7);
@@ -80,9 +145,9 @@ function LandscapeLayer({ dark }: { dark: boolean }) {
       ctx.beginPath();
       ctx.arc(x, y, r, 0, 7);
       ctx.clip();
-      ctx.fillStyle = "#e25430";
+      ctx.fillStyle = colors.sun;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
-      ctx.fillStyle = dark ? "#292a26" : "#eae7dc";
+      ctx.fillStyle = sky;
       for (let i = 0; i < 19; i++)
         ctx.fillRect(
           x - r,
@@ -91,10 +156,7 @@ function LandscapeLayer({ dark }: { dark: boolean }) {
           0.55 + i * r * 0.0018,
         );
       ctx.restore();
-      const colors = dark
-        ? ["#636359", "#525349", "#41443d", "#363933", "#272b27", "#171a17"]
-        : ["#c8c6b9", "#aaada1", "#898f84", "#676e64", "#414a43", "#252c29"];
-      colors.forEach((color, i) => {
+      ridges.forEach((color, i) => {
         const points = [...Array(2048)].map(() => random() - 0.5);
         const noise = (t: number) =>
           points[Math.floor(t)] * (1 - (t % 1)) +
@@ -124,7 +186,7 @@ function LandscapeLayer({ dark }: { dark: boolean }) {
     const observer = new ResizeObserver(draw);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [dark]);
+  }, [dark, palette]);
   return (
     <canvas
       className={dark ? "landscape-dark" : undefined}

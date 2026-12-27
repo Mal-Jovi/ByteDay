@@ -40,7 +40,14 @@ function Harness({ settings = false }: { settings?: boolean }) {
   if (!planner.loaded) return null;
   return (
     <Context.Provider value={planner}>
-      {settings && <Settings appearance="system" choose={() => {}} />}
+      {settings && (
+        <Settings
+          appearance="system"
+          choose={() => {}}
+          palette="classic"
+          choosePalette={() => {}}
+        />
+      )}
       <div data-testid="titles">
         {planner.rows.map((r) => r.fields.title).join("|")}
       </div>

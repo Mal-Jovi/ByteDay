@@ -5,7 +5,8 @@
   font-weight: 100 900;
   font-display: swap;
 }
-:root {
+:root,
+.palette-swatches[data-palette="classic"] {
   --paper: #fbfaf6;
   --panel: #f1f0e9;
   --ink: #252720;
@@ -14,6 +15,10 @@
   --accent: #b83e1c;
   --sun: #e4562d;
   --wash: #f4e6dc;
+  --page-glow: rgb(234 121 53 / 20%);
+  --art-caption: #f7f4ea;
+}
+:root {
   --serif: "Fraunces", Georgia, serif;
   color-scheme: light;
   font:
@@ -24,6 +29,9 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
+}
+:root[data-theme="dark"],
+[data-theme="dark"] .palette-swatches[data-palette="classic"] {
   --paper: #20211f;
   --panel: #282a27;
   --ink: #f5f0e7;
@@ -32,6 +40,30 @@
   --accent: #ff9168;
   --wash: #49332a;
 }
+[data-palette="evergreen"] {
+  --paper: #f8faff;
+  --panel: #ededed;
+  --edge: #d2d2d2;
+  --muted: #606060;
+  --ink: #000;
+  --accent: #146c47;
+  --sun: #198458;
+  --wash: #dceee4;
+  --page-glow: rgb(38 161 99 / 17%);
+  --art-caption: #f8faff;
+}
+:root[data-theme="dark"][data-palette="evergreen"],
+[data-theme="dark"] .palette-swatches[data-palette="evergreen"] {
+  --paper: #000;
+  --panel: #191919;
+  --edge: #444;
+  --muted: #b5b5b5;
+  --ink: #f8faff;
+  --accent: #77dba3;
+  --sun: #49ba7e;
+  --wash: #142e20;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -175,7 +207,7 @@ canvas {
   justify-content: space-between;
 }
 .caption {
-  color: #f7f4ea;
+  color: var(--art-caption);
 }
 .welcome section {
   display: flex;
@@ -1352,6 +1384,60 @@ label .dropdown-trigger {
 .workspace-status .actions {
   margin-bottom: 0;
 }
+.palette-picker {
+  margin: 14px 0 0;
+  padding: 0;
+  border: 0;
+}
+.palette-picker legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.palette-options, .palette-options label, .palette-swatches {
+  display: flex;
+  align-items: center;
+}
+.palette-options {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.palette-options label {
+  gap: 9px;
+  padding: 8px 12px;
+  margin: 0;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.palette-options label:has(:checked) {
+  border-color: var(--accent);
+  background: var(--wash);
+}
+.palette-options label:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.palette-options label input[type="radio"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+.palette-swatches {
+  gap: 2px;
+}
+.palette-swatches i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgb(128 128 128 / 30%);
+  background: var(--paper);
+}
+.palette-swatches i:nth-child(2) { background: var(--edge); }
+.palette-swatches i:nth-child(3) { background: var(--ink); }
+.palette-swatches i:nth-child(4) { background: var(--sun); }
 .appearances {
   display: flex;
   padding: 3px;
@@ -1431,7 +1517,7 @@ label .dropdown-trigger {
   height: var(--wash-height);
   z-index: -1;
   pointer-events: none;
-  background: rgb(234 121 53 / 20%) url("./assets/grain.png") repeat;
+  background: var(--page-glow) url("./assets/grain.png") repeat;
   --wash-mask: radial-gradient(
     ellipse 92% 100% at var(--wash-origin, top center),
     black,

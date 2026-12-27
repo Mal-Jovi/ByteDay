@@ -1,3 +1,4 @@
+import type { Palette } from "./useTheme";
 import { readJournalPhotoCounts } from "./persistence";
 import { JournalPhotos } from "./JournalPhotos";
 import {
@@ -161,7 +162,15 @@ export function List({
     </section>
   );
 }
-export function Today({ go, goal }: { go: Go; goal: string }) {
+export function Today({
+  go,
+  goal,
+  palette,
+}: {
+  go: Go;
+  goal: string;
+  palette: Palette;
+}) {
   const { of, today, edit, find } = useApp();
   const goals = of("goal").filter((g) => !done(g));
   const activeGoal = goals.find((g) => g.id === goal) || goals[0];
@@ -196,7 +205,7 @@ export function Today({ go, goal }: { go: Go; goal: string }) {
         <Add kind="task" />
       </div>
       <div className="panorama" aria-hidden="true">
-        <Landscape />
+        <Landscape palette={palette} />
       </div>
       <div className="columns agenda">
         <section>

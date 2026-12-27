@@ -52,7 +52,7 @@ function App() {
   useEffect(() => {
     if (loaded) select(localStorage.getItem(goalKey) || "");
   }, [loaded, goalKey]);
-  const { appearance, dark, choose } = useTheme();
+  const { appearance, dark, choose, palette, choosePalette } = useTheme();
   const theme = () => choose(dark ? "light" : "dark");
   const go: Go = (route, id) => {
     show(route);
@@ -71,7 +71,7 @@ function App() {
           </div>
         ) : !data.ready ? (
           <>
-            <Welcome />
+            <Welcome palette={palette} />
             <button
               className="switch"
               aria-label="Switch theme"
@@ -118,7 +118,7 @@ function App() {
               <div className="scroll" key={page}>
                 <section className="page">
                   {page === "Today" ? (
-                    <Today go={go} goal={goal} />
+                    <Today go={go} goal={goal} palette={palette} />
                   ) : page === "Goals" ? (
                     <Goals go={go} />
                   ) : page === "Goal Grid" ? (
@@ -130,7 +130,12 @@ function App() {
                   ) : page === "Journal" ? (
                     <Journal />
                   ) : (
-                    <Settings appearance={appearance} choose={choose} />
+                    <Settings
+                      appearance={appearance}
+                      choose={choose}
+                      palette={palette}
+                      choosePalette={choosePalette}
+                    />
                   )}
                 </section>
               </div>
