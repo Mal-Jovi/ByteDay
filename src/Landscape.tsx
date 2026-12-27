@@ -55,7 +55,114 @@ const artwork = {
       ],
     },
   },
+  lavender: {
+    sun: "#b687bc",
+    ink: "#74627c55",
+    light: {
+      sky: "#f1eaf2",
+      ridges: [
+        "#dbcfdf",
+        "#c4b5ce",
+        "#ab98b9",
+        "#8a7899",
+        "#64546f",
+        "#453b4f",
+      ],
+    },
+    dark: {
+      sky: "#302837",
+      ridges: [
+        "#756580",
+        "#63546f",
+        "#53445f",
+        "#45374f",
+        "#34293e",
+        "#261d2d",
+      ],
+    },
+  },
+  monochrome: {
+    sun: "#919191",
+    ink: "#36363655",
+    light: {
+      sky: "#ededed",
+      ridges: [
+        "#cecece",
+        "#b1b1b1",
+        "#939393",
+        "#737373",
+        "#4c4c4c",
+        "#292929",
+      ],
+    },
+    dark: {
+      sky: "#242424",
+      ridges: [
+        "#676767",
+        "#555555",
+        "#464646",
+        "#373737",
+        "#292929",
+        "#181818",
+      ],
+    },
+  },
 };
+
+// A lavender spike is a tapered stack of paired buds on a gently curved stem.
+function drawLavender(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  dark: boolean,
+  random: () => number,
+) {
+  const scale = Math.min(h, w * 0.32);
+  const clusters = Math.max(3, Math.ceil(w / (scale * 0.92)));
+  const stem = dark ? "#796586" : "#53445c";
+  const petals = dark ? ["#ad8abc", "#c6a5d2"] : ["#80568f", "#a878b7"];
+  for (let cluster = 0; cluster < clusters; cluster++) {
+    const center = ((cluster + 0.25 + random() * 0.5) * w) / clusters;
+    const height = (0.38 + random() * 0.5) * scale;
+    for (let spike = 0; spike < 7; spike++) {
+      const spread = (spike - 3) / 3;
+      const baseX = center + spread * scale * 0.12;
+      const tipX = baseX + (spread * 0.27 + random() * 0.08) * scale;
+      const tipY =
+        h - height * (1 - Math.abs(spread) * 0.35) * (0.8 + random() * 0.2);
+      const length = h - tipY;
+      ctx.strokeStyle = stem;
+      ctx.lineWidth = Math.max(0.85, scale * 0.009);
+      ctx.beginPath();
+      ctx.moveTo(baseX, h);
+      ctx.quadraticCurveTo(baseX, h - length * 0.3, tipX, tipY);
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(tipX, tipY);
+      ctx.rotate(Math.atan2(tipX - baseX, length * 0.7));
+      const head = length * 0.39;
+      for (let tier = 0; tier < 6; tier++) {
+        const size = head * (0.065 + tier * 0.011);
+        for (const side of [-1, 1]) {
+          ctx.fillStyle = petals[side === -1 ? 0 : 1];
+          ctx.beginPath();
+          ctx.ellipse(
+            side * size * 0.65,
+            (head * tier) / 5,
+            size * 0.65,
+            size * 1.55,
+            side * 0.54,
+            0,
+            Math.PI * 2,
+          );
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+  }
+}
 
 // Draw the landscape at the panel's actual pixel density. Fixed seed keeps the
 // ridgelines and paper grain stable across theme changes and window resizes.
@@ -176,6 +283,7 @@ function LandscapeLayer({
           ctx.fillRect(j / d, top, 1 / d, h);
         }
       });
+      if (palette === "lavender") drawLavender(ctx, w, h, dark, random);
       const img = ctx.getImageData(0, 0, el.width, el.height);
       for (let j = 0; j < img.data.length; j += 4) {
         const grain = (random() - 0.5) * (img.data[j] < 160 ? 29 : 16);
