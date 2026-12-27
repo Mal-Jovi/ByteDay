@@ -52,23 +52,20 @@ test("color palette and appearance are independent and persist on reload", async
   await expect.poll(sun).toBeLessThan(-50);
 });
 
-test("Lavender and Monochrome apply to Today in both appearances", async ({
+test("Lavender and Lunar apply to Today in both appearances", async ({
   page,
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Start on this device" }).click();
-  for (const [name, lightPaper, darkPaper] of [
-    ["Lavender", "rgb(250, 247, 252)", "rgb(32, 27, 37)"],
-    ["Monochrome", "rgb(250, 250, 250)", "rgb(24, 24, 24)"],
+  for (const [name, palette, lightPaper, darkPaper] of [
+    ["Lavender", "lavender", "rgb(250, 247, 252)", "rgb(32, 27, 37)"],
+    ["Lunar", "monochrome", "rgb(250, 250, 250)", "rgb(24, 24, 24)"],
   ]) {
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("radio", { name, exact: true }).check();
     await page.getByRole("radio", { name: "Light", exact: true }).check();
     await page.reload();
-    await expect(page.locator("html")).toHaveAttribute(
-      "data-palette",
-      name.toLowerCase(),
-    );
+    await expect(page.locator("html")).toHaveAttribute("data-palette", palette);
     await expect(page.locator("html")).toHaveCSS(
       "background-color",
       lightPaper,
@@ -111,7 +108,7 @@ test("Lavender and Monochrome apply to Today in both appearances", async ({
               }
             }
             if (maximum - minimum < 60) return "empty";
-            return purple > 50 ? "Lavender" : "Monochrome";
+            return purple > 50 ? "Lavender" : "Lunar";
           }),
         )
         .toBe(name);

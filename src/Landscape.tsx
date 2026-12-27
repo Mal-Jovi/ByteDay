@@ -82,10 +82,9 @@ const artwork = {
     },
   },
   monochrome: {
-    sun: "#919191",
     ink: "#36363655",
     light: {
-      sky: "#ededed",
+      sky: "#d5d5d5",
       ridges: [
         "#cecece",
         "#b1b1b1",
@@ -108,6 +107,37 @@ const artwork = {
     },
   },
 };
+
+// The caller clips to the lunar disc. Coordinates here are in lunar radii.
+function drawMoon(ctx: CanvasRenderingContext2D, dark: boolean) {
+  const surface = ctx.createLinearGradient(-1, 1, 0.8, -0.8);
+  surface.addColorStop(0, "#acacac");
+  surface.addColorStop(1, "#fafafa");
+  ctx.fillStyle = surface;
+  ctx.fillRect(-1, -1, 2, 2);
+  for (const [x, y, radius] of [
+    [0.33, -0.56, 0.13],
+    [0.68, -0.29, 0.09],
+    [0.46, 0.03, 0.18],
+    [0.78, 0.16, 0.055],
+    [0.29, 0.42, 0.08],
+    [0.55, 0.56, 0.11],
+  ]) {
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = "#909090";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 0.85);
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 0.026;
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.ellipse(-0.62, -0.18, 1.02, 1.06, 0, 0, Math.PI * 2);
+  ctx.fillStyle = dark ? "#323232" : "#b3b3b3";
+  ctx.fill();
+}
 
 // A lavender spike is a tapered stack of paired buds on a gently curved stem.
 function drawLavender(
@@ -198,9 +228,13 @@ function LandscapeLayer({
       let seed = 422;
       const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
       const wide = w > h * 1.3;
-      const x = w * (wide ? 0.75 : 0.59),
-        y = h * (wide ? 0.44 : 0.427),
-        r = Math.min(w * 0.205, h * (wide ? 0.29 : 0.158));
+      const x = w * (wide ? 0.75 : 0.59);
+      const moonBanner = wide && palette === "monochrome";
+      const y = h * (moonBanner ? 0.31 : wide ? 0.44 : 0.427);
+      const r = Math.min(
+        w * 0.205,
+        h * (moonBanner ? 0.21 : wide ? 0.29 : 0.158),
+      );
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, w, h);
       const line = (
@@ -252,16 +286,22 @@ function LandscapeLayer({
       ctx.beginPath();
       ctx.arc(x, y, r, 0, 7);
       ctx.clip();
-      ctx.fillStyle = colors.sun;
-      ctx.fillRect(x - r, y - r, r * 2, r * 2);
-      ctx.fillStyle = sky;
-      for (let i = 0; i < 19; i++)
-        ctx.fillRect(
-          x - r,
-          y + r * (0.02 + i * 0.053),
-          2 * r,
-          0.55 + i * r * 0.0018,
-        );
+      if (palette === "monochrome") {
+        ctx.translate(x, y);
+        ctx.scale(r, r);
+        drawMoon(ctx, dark);
+      } else {
+        ctx.fillStyle = artwork[palette].sun;
+        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+        ctx.fillStyle = sky;
+        for (let i = 0; i < 19; i++)
+          ctx.fillRect(
+            x - r,
+            y + r * (0.02 + i * 0.053),
+            2 * r,
+            0.55 + i * r * 0.0018,
+          );
+      }
       ctx.restore();
       ridges.forEach((color, i) => {
         const points = [...Array(2048)].map(() => random() - 0.5);

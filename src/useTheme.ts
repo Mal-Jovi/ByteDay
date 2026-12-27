@@ -6,7 +6,7 @@ export const palettes = {
   classic: "Classic",
   evergreen: "Evergreen",
   lavender: "Lavender",
-  monochrome: "Monochrome",
+  monochrome: "Lunar",
 } as const;
 export type Palette = keyof typeof palettes;
 const systemQuery = "(prefers-color-scheme: dark)";
