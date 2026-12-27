@@ -6,6 +6,7 @@ import {
   type Palette,
   type Appearance,
 } from "./useTheme";
+import { DockIconSettings, type useDockIcon } from "./DockIcon";
 import { Updates } from "./Updates";
 import { useState } from "react";
 import { Protection, type ProtectionMode } from "./Protection";
@@ -106,11 +107,13 @@ export function Welcome({ palette }: { palette: Palette }) {
   );
 }
 export function Settings({
+  dockIcon,
   appearance,
   choose,
   palette,
   choosePalette,
 }: {
+  dockIcon?: ReturnType<typeof useDockIcon>;
   appearance: Appearance;
   palette: Palette;
   choosePalette: (value: Palette) => void;
@@ -244,6 +247,7 @@ export function Settings({
           ))}
         </div>
       </fieldset>
+      {dockIcon && <DockIconSettings icon={dockIcon} />}
       {native && !d.development && <Updates />}
       <details className="recovery">
         <summary>Recovery</summary>

@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod checkpoint;
 mod db;
+#[cfg(target_os = "macos")]
+mod dock_icon;
 mod model;
 mod photos;
 mod privacy;
@@ -236,6 +238,8 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(target_os = "macos")]
+            dock_icon::set_dock_icon,
             state,
             journal_photos,
             journal_photo_counts,

@@ -17,6 +17,7 @@ import {
 import { Context, usePlanner, native } from "./store";
 import { SyncStatusButton } from "./SyncStatusButton";
 import { CalendarPill } from "./CalendarPill";
+import { useDockIcon } from "./DockIcon";
 import { DesktopFrame } from "./DesktopFrame";
 import { useTheme } from "./useTheme";
 import { UpdateProvider, UpdateNotice } from "./Updates";
@@ -53,6 +54,7 @@ function App() {
     if (loaded) select(localStorage.getItem(goalKey) || "");
   }, [loaded, goalKey]);
   const { appearance, dark, choose, palette, choosePalette } = useTheme();
+  const dockIcon = useDockIcon(palette, dark, report);
   const theme = () => choose(dark ? "light" : "dark");
   const go: Go = (route, id) => {
     show(route);
@@ -131,6 +133,7 @@ function App() {
                     <Journal />
                   ) : (
                     <Settings
+                      dockIcon={dockIcon}
                       appearance={appearance}
                       choose={choose}
                       palette={palette}

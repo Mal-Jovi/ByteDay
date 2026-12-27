@@ -9,6 +9,10 @@ async function desktop(page: Page, development = false, decorated = true) {
           metadata: { currentWindow: { label: "main" } },
           transformCallback: () => 1,
           async invoke(command: string, args: { version?: string }) {
+            if (command === "set_dock_icon") {
+              sessionStorage.dockIcon = JSON.stringify(args);
+              return;
+            }
             if (command === "plugin:window|is_decorated") return decorated;
             if (command === "plugin:window|is_maximized")
               return sessionStorage.maximized === "yes";
@@ -315,4 +319,45 @@ test("sync indicator crossfades and holds successful completion for half a secon
   await phase("failed", "Could not publish");
   await expect(status).toHaveAccessibleName(/Changes pending/);
   await expect(status).toHaveAccessibleDescription("Sync failed");
+});
+
+test("Mac Dock icon follows the palette and respects saved appearance overrides", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "platform", {
+      value: "MacIntel",
+      configurable: true,
+    }),
+  );
+  await page.emulateMedia({ colorScheme: "light" });
+  await desktop(page);
+  const icon = () =>
+    page.evaluate(() => JSON.parse(sessionStorage.dockIcon || "null"));
+  await expect.poll(icon).toEqual({ palette: "evergreen", dark: false });
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  await settings.click();
+  await page.getByRole("radio", { name: "Lavender" }).check();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(icon).toEqual({ palette: "lavender", dark: true });
+  const match = page.getByRole("switch", {
+    name: "Match light and dark appearance",
+  });
+  const original = page.getByRole("switch", {
+    name: "Use default ByteDay icon",
+  });
+  await match.uncheck();
+  await expect.poll(icon).toEqual({ palette: "lavender", dark: false });
+  await original.check();
+  await expect(match).toBeDisabled();
+  await page.getByRole("radio", { name: "Lunar" }).check();
+  await page.reload();
+  await settings.click();
+  await expect(original).toBeChecked();
+  await expect(match).not.toBeChecked();
+  await expect.poll(icon).toEqual({ palette: null, dark: false });
+  await original.uncheck();
+  await expect.poll(icon).toEqual({ palette: "monochrome", dark: false });
+  await match.check();
+  await expect.poll(icon).toEqual({ palette: "monochrome", dark: true });
 });

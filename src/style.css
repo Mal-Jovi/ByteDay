@@ -1456,17 +1456,58 @@ label .dropdown-trigger {
 .workspace-status .actions {
   margin-bottom: 0;
 }
+.dock-icon-settings,
 .palette-picker {
   margin: 14px 0 0;
   padding: 0;
   border: 0;
 }
+.dock-icon-settings legend,
 .palette-picker legend {
   margin-bottom: 8px;
   padding: 0;
   color: var(--muted);
   font-size: 13px;
   font-weight: 600;
+}
+.dock-icon-settings label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: fit-content;
+  margin: 6px 0;
+  cursor: pointer;
+}
+.dock-icon-settings input {
+  appearance: none;
+  width: 32px;
+  height: 18px;
+  padding: 2px;
+  margin: 0;
+  border: 1px solid var(--muted);
+  border-radius: 12px;
+  background: var(--panel);
+  cursor: inherit;
+}
+.dock-icon-settings input::before {
+  content: "";
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.dock-icon-settings input:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.dock-icon-settings input:checked::before {
+  transform: translateX(14px);
+  background: var(--paper);
+}
+.dock-icon-settings label:has(:disabled) {
+  opacity: 0.55;
+  cursor: default;
 }
 .palette-options, .palette-options label, .palette-swatches {
   display: flex;
