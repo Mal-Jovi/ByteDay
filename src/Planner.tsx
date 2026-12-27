@@ -1,3 +1,5 @@
+import { readJournalPhotoCounts } from "./persistence";
+import { JournalPhotos } from "./JournalPhotos";
 import {
   ArrowUpRight,
   Plus,
@@ -7,7 +9,7 @@ import {
   GridNine,
   WarningCircle,
 } from "./icons";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   useApp,
   Kind,
@@ -365,7 +367,21 @@ export function Plan() {
   );
 }
 export function Journal() {
-  const { of, edit, today, find } = useApp();
+  const { of, edit, editing, today, find } = useApp();
+  const [dragging, setDragging] = useState(false);
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (editing) return;
+    let current = true;
+    readJournalPhotoCounts()
+      .then((result) => {
+        if (current) setCounts(result);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [editing]);
   const [day, choose] = useState(today);
   const entries = of("journal").sort((a, b) =>
     b.fields.date.localeCompare(a.fields.date),
@@ -388,7 +404,32 @@ export function Journal() {
           onChange={(e) => choose(e.target.value || today)}
         />
       </div>
-      <section className="journal-day" aria-label="Selected day">
+      <section
+        className={"journal-day" + (dragging ? " is-dragging" : "")}
+        aria-label="Selected day"
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes("Files")) {
+            e.preventDefault();
+            setDragging(true);
+          }
+        }}
+        onDragLeave={(e) => {
+          if (!(
+            e.relatedTarget instanceof Node &&
+            e.currentTarget.contains(e.relatedTarget)
+          ))
+            setDragging(false);
+        }}
+        onDrop={(e) => {
+          if (!e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          setDragging(false);
+          edit(
+            selected ?? find(fresh("journal", { date: day }, day)),
+            Array.from(e.dataTransfer.files),
+          );
+        }}
+      >
         <h2>{format(day, true)}</h2>
         {selected ? (
           <>
@@ -404,9 +445,15 @@ export function Journal() {
                   </div>
                 ),
             )}
+            <JournalPhotos
+              key={selected.id + selected.heads.join(",")}
+              journal={selected.id}
+            />
           </>
         ) : (
-          <p>No reflection for this day yet.</p>
+          <p>
+            No reflection for this day yet. Write a note or drop a photo here.
+          </p>
         )}
         <button
           className="primary"
@@ -431,10 +478,19 @@ export function Journal() {
           onClick={() => edit(r)}
         >
           <strong>{format(r.fields.date, true)}</strong>
+          {counts[r.id] > 0 && (
+            <small>
+              {counts[r.id]} {counts[r.id] === 1 ? "photo" : "photos"}
+            </small>
+          )}
           {r.fields.rating && <small>{r.fields.rating} / 5</small>}
           <span>
             {prompts.map(([key]) => r.fields[key]?.trim()).find(Boolean) ||
-              (r.fields.rating ? "Rated reflection" : "No written reflection")}
+              (counts[r.id]
+                ? ""
+                : r.fields.rating
+                  ? "Rated reflection"
+                  : "No written reflection")}
           </span>
         </button>
       ))}

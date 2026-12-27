@@ -2,6 +2,7 @@
 mod checkpoint;
 mod db;
 mod model;
+mod photos;
 mod privacy;
 mod publication;
 mod scan;
@@ -98,14 +99,35 @@ async fn state(app: State<'_, App>, since: Option<i64>) -> Result<Snapshot, Stri
         .map_err(|e| e.to_string())
 }
 #[tauri::command]
-async fn save(app: State<'_, App>, input: Edit) -> Result<uuid::Uuid, String> {
+async fn save(
+    app: State<'_, App>,
+    input: Edit,
+    photos: Option<photos::PhotoChange>,
+) -> Result<uuid::Uuid, String> {
     let path = app.path.clone();
-    let id = tauri::async_runtime::spawn_blocking(move || edit(&mut connect(&path)?, input))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())?;
+    let id = tauri::async_runtime::spawn_blocking(move || {
+        edit_with_photos(&mut connect(&path)?, input, photos)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
     app.worker.changed();
     Ok(id)
+}
+#[tauri::command]
+fn journal_photos(app: State<'_, App>, journal: uuid::Uuid) -> Result<Vec<photos::Photo>, String> {
+    connect(&app.path)
+        .and_then(|c| photos::list(&c, journal))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn journal_photo_counts(
+    app: State<'_, App>,
+) -> Result<std::collections::HashMap<String, usize>, String> {
+    connect(&app.path)
+        .and_then(|c| photos::counts(&c))
+        .map_err(|e| e.to_string())
 }
 fn operate(db: &Path, mode: &str, path: &Path) -> Result<()> {
     let mut c = connect(db)?;
@@ -215,6 +237,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             state,
+            journal_photos,
+            journal_photo_counts,
             save,
             action,
             recovery_key,

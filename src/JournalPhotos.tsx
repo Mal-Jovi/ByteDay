@@ -1,0 +1,253 @@
+import { useEffect, useRef, useState } from "react";
+import { Plus, X } from "./icons";
+import {
+  compressPhoto,
+  photoLimit,
+  type JournalPhoto,
+  type PhotoChange,
+} from "./journalPhoto";
+import { readJournalPhotos } from "./persistence";
+import { useModal } from "./useModal";
+
+const src = (photo: JournalPhoto) =>
+  "data:" + photo.mime + ";base64," + photo.data;
+
+function PhotoViewer({
+  photo,
+  close,
+}: {
+  photo: JournalPhoto;
+  close: () => void;
+}) {
+  const dialog = useModal();
+  return (
+    <dialog
+      ref={dialog}
+      className="journal-photo-viewer"
+      aria-label="Journal photo"
+      onCancel={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }}
+    >
+      <button data-first-field aria-label="Close photo" onClick={close}>
+        <X />
+      </button>
+      <img src={src(photo)} alt="Journal attachment at full size" />
+    </dialog>
+  );
+}
+
+type Props = {
+  journal: string;
+  incoming?: File[];
+  save?: (change: PhotoChange) => Promise<boolean>;
+  onBusy?: (busy: boolean) => void;
+};
+
+export function JournalPhotos({ journal, save, onBusy, incoming }: Props) {
+  const [photos, setPhotos] = useState<JournalPhoto[]>([]);
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [view, setView] = useState<JournalPhoto | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const root = useRef<HTMLElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const replaceId = useRef<string | null>(null);
+  const locked = useRef(false);
+  useEffect(() => {
+    let current = true;
+    readJournalPhotos(journal)
+      .then((items) => {
+        if (current) {
+          setPhotos(items);
+          setReady(true);
+        }
+      })
+      .catch(() => {
+        if (current)
+          setError("Could not load photos. Reopen this reflection to retry.");
+      });
+    return () => {
+      current = false;
+    };
+  }, [journal]);
+
+  async function modify(makePhotos: () => Promise<JournalPhoto[]>) {
+    if (!save || !ready || locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    onBusy?.(true);
+    setError("");
+    try {
+      const next = await makePhotos();
+      if (await save({ expected: photos.map((p) => p.id), photos: next }))
+        setPhotos(next);
+      else setError("Photos were not saved. Try again.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      locked.current = false;
+      setBusy(false);
+      onBusy?.(false);
+    }
+  }
+
+  function add(files: File[], replace: string | null) {
+    if (!files.length) return;
+    void modify(async () => {
+      if (
+        replace ? files.length !== 1 : photos.length + files.length > photoLimit
+      )
+        throw Error(
+          replace
+            ? "Choose one replacement image."
+            : "A reflection can hold three photos. Remove or replace one to make room.",
+        );
+      const copies: JournalPhoto[] = [];
+      for (const file of files) copies.push(await compressPhoto(file));
+      return replace
+        ? photos.map((p) => (p.id === replace ? copies[0] : p))
+        : [...photos, ...copies];
+    });
+  }
+  const received = useRef<File[] | undefined>(undefined);
+  useEffect(() => {
+    if (ready && incoming?.length && incoming !== received.current) {
+      received.current = incoming;
+      add(incoming, null);
+    }
+  });
+  // Accept a Finder or Explorer drop anywhere inside the reflection editor.
+  useEffect(() => {
+    if (!save) return;
+    const dialog = root.current?.closest("dialog");
+    if (!dialog) return;
+    const drag = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = busy ? "none" : "copy";
+      setDragging(true);
+    };
+    const leave = (e: DragEvent) => {
+      if (!(
+        e.relatedTarget instanceof Node && dialog.contains(e.relatedTarget)
+      ))
+        setDragging(false);
+    };
+    const drop = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      setDragging(false);
+      add(Array.from(e.dataTransfer.files), null);
+    };
+    dialog.addEventListener("dragover", drag);
+    dialog.addEventListener("dragleave", leave);
+    dialog.addEventListener("drop", drop);
+    return () => {
+      dialog.removeEventListener("dragover", drag);
+      dialog.removeEventListener("dragleave", leave);
+      dialog.removeEventListener("drop", drop);
+    };
+  });
+
+  function pick(id: string | null) {
+    if (!input.current) return;
+    replaceId.current = id;
+    input.current.multiple = !id;
+    input.current.click();
+  }
+  if (!save && !photos.length && !error) return null;
+  return (
+    <section
+      ref={root}
+      aria-label="Journal photos"
+      className={"journal-photos" + (dragging ? " is-dragging" : "")}
+    >
+      {save && (
+        <div className="photo-heading">
+          <strong>Photos</strong>
+          <small>
+            {photos.length} of {photoLimit}
+          </small>
+        </div>
+      )}
+      {photos.length > 0 && (
+        <div className="photo-strip">
+          {photos.map((photo, i) => (
+            <div key={photo.id}>
+              <button
+                className="photo-thumb"
+                aria-label={"View photo " + (i + 1)}
+                onClick={() => setView(photo)}
+              >
+                <img src={src(photo)} alt="" />
+              </button>
+              {save && (
+                <div className="photo-tools">
+                  <button
+                    disabled={busy}
+                    aria-label={"Replace photo " + (i + 1)}
+                    onClick={() => pick(photo.id)}
+                  >
+                    Replace
+                  </button>
+                  <button
+                    disabled={busy}
+                    aria-label={"Remove photo " + (i + 1)}
+                    onClick={() =>
+                      void modify(async () =>
+                        photos.filter((p) => p.id !== photo.id),
+                      )
+                    }
+                  >
+                    <X />
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {save && (
+        <>
+          <input
+            type="file"
+            ref={input}
+            hidden
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            aria-label="Choose journal images"
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? []);
+              e.target.value = "";
+              add(files, replaceId.current);
+            }}
+          />
+          {photos.length < photoLimit && (
+            <button
+              className="photo-drop"
+              disabled={!ready || busy}
+              onClick={() => pick(null)}
+            >
+              <Plus /> Add photos or drop them here
+            </button>
+          )}
+          <small>
+            {busy
+              ? "Saving photos…"
+              : "JPEG, PNG or WebP · 200 KB per photo · Stored on this device"}
+          </small>
+        </>
+      )}
+      {error && (
+        <p className="accent" role="alert">
+          {error}
+        </p>
+      )}
+      {view && <PhotoViewer photo={view} close={() => setView(null)} />}
+    </section>
+  );
+}

@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { JournalPhotos } from "./JournalPhotos";
 import { Dropdown } from "./Dropdown";
 import { useModal } from "./useModal";
 import { Conflict, SavedMerge } from "./Conflict";
@@ -5,11 +7,13 @@ import { Trash, X } from "./icons";
 import { Row, titles, useApp, format } from "./store";
 import { useEditor } from "./useEditor";
 export function Editor({ row }: { row: Row }) {
-  const { of, today } = useApp();
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const { of, today, droppedPhotos } = useApp();
   const dialog = useModal();
   const {
     fields,
     change,
+    savePhotos,
     writing,
     deleting,
     resolving,
@@ -50,7 +54,7 @@ export function Editor({ row }: { row: Row }) {
       aria-labelledby="editor-title"
       onCancel={(e) => {
         e.preventDefault();
-        close();
+        if (!photoBusy) close();
       }}
     >
       <div className="line">
@@ -64,7 +68,7 @@ export function Editor({ row }: { row: Row }) {
         </div>
         <button
           aria-label="Close"
-          disabled={deleting || resolving}
+          disabled={deleting || resolving || photoBusy}
           onClick={close}
         >
           <X />
@@ -118,6 +122,13 @@ export function Editor({ row }: { row: Row }) {
                       ))}
                     </div>
                   </fieldset>
+                  <JournalPhotos
+                    key={row.id}
+                    journal={row.id}
+                    incoming={droppedPhotos}
+                    save={savePhotos}
+                    onBusy={setPhotoBusy}
+                  />
                 </div>
               ) : (
                 <>
@@ -187,7 +198,10 @@ export function Editor({ row }: { row: Row }) {
               )}
             </fieldset>
           </div>
-          <fieldset className="editor-form editor-footer" disabled={deleting}>
+          <fieldset
+            className="editor-form editor-footer"
+            disabled={deleting || photoBusy}
+          >
             {failure && (
               <p className="accent" role="alert">
                 {failure}

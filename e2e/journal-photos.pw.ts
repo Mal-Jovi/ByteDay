@@ -1,0 +1,81 @@
+import { expect, test } from "@playwright/test";
+
+test("dropped and picked photos are compressed, capped, and saved to a photo-only reflection", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start on this device" }).click();
+  const journal = page.getByRole("button", { name: "Journal", exact: true });
+  await journal.click();
+  const transfer = await page.evaluateHandle(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1900;
+    canvas.height = 1200;
+    const ctx = canvas.getContext("2d")!;
+    const noise = ctx.createImageData(canvas.width, canvas.height);
+    let seed = 7;
+    for (let i = 0; i < noise.data.length; i += 4) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      noise.data.set(
+        [seed >>> 24, (seed >>> 16) & 255, (seed >>> 8) & 255, 255],
+        i,
+      );
+    }
+    ctx.putImageData(noise, 0, 0);
+    const blob = await new Promise<Blob>((resolve) =>
+      canvas.toBlob((value) => resolve(value!), "image/png"),
+    );
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([blob], "sample.png", { type: "image/png" }));
+    return transfer;
+  });
+  expect(await transfer.evaluate((d) => d.files[0].size)).toBeGreaterThan(
+    200_000,
+  );
+  const day = page.getByRole("region", { name: "Selected day" });
+  await day.dispatchEvent("drop", { dataTransfer: transfer });
+  const editor = page.getByRole("dialog", { name: /Daily reflection/ });
+  const thumbs = editor.locator(".photo-thumb img");
+  await expect(thumbs).toHaveCount(1);
+  const first = await thumbs.first().getAttribute("src");
+  expect(
+    Buffer.from(first!.split(",")[1], "base64").length,
+  ).toBeLessThanOrEqual(200_000);
+  await editor.dispatchEvent("drop", { dataTransfer: transfer });
+  await expect(thumbs).toHaveCount(2);
+  const tiny = {
+    name: "pixel.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      await page.evaluate(
+        () => document.createElement("canvas").toDataURL().split(",")[1],
+      ),
+      "base64",
+    ),
+  };
+  await editor.locator("input[type=file]").setInputFiles(tiny);
+  await expect(thumbs).toHaveCount(3);
+  await editor.dispatchEvent("drop", { dataTransfer: transfer });
+  await expect(editor.getByRole("alert")).toContainText("three photos");
+  await expect(thumbs).toHaveCount(3);
+  const chooser = page.waitForEvent("filechooser");
+  await editor.getByRole("button", { name: "Replace photo 1" }).click();
+  await (await chooser).setFiles(tiny);
+  await expect(thumbs.first()).not.toHaveAttribute("src", first!);
+  await editor.getByRole("button", { name: "Remove photo 2" }).click();
+  await expect(thumbs).toHaveCount(2);
+  await editor.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(day.locator(".photo-thumb")).toHaveCount(2);
+  await page.reload();
+  await journal.click();
+  await expect(day.locator(".photo-thumb")).toHaveCount(2);
+  await day.getByRole("button", { name: "View photo 1" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Journal photo" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(day.getByRole("button", { name: "View photo 1" })).toBeFocused();
+  await page.getByLabel("Reflection date").fill("2020-01-01");
+  await expect(day.locator(".photo-thumb")).toHaveCount(0);
+  await expect(page.getByText("2 photos", { exact: true })).toBeVisible();
+});
