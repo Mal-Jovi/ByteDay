@@ -187,6 +187,7 @@ export function Today({
   const completed = tasks.filter((t) => done(t) && !t.conflicts.length);
   const routines = of("routine").filter((r) => eligible(r, today, today));
   const journal = find(fresh("journal", { date: today }, today));
+  const hasReflection = journal.heads.length > 0 && !journal.deleted;
   return (
     <>
       <div className="line today-heading">
@@ -243,11 +244,17 @@ export function Today({
           Create a goal
         </button>
       )}
-      <button className="reflection" onClick={() => edit(journal)}>
-        <PencilSimple />
-        {journal.heads.length ? "Review" : "Write"} today’s reflection{" "}
-        <ArrowUpRight />
-      </button>
+      <JournalPhotos
+        key={journal.id + journal.heads.join(",")}
+        journal={hasReflection ? journal.id : null}
+        leadingTile={
+          <button className="reflection" onClick={() => edit(journal)}>
+            <PencilSimple aria-hidden="true" />
+            <ArrowUpRight aria-hidden="true" />
+            <span>{hasReflection ? "Review" : "Write"} today’s reflection</span>
+          </button>
+        }
+      />
     </>
   );
 }

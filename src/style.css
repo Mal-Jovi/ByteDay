@@ -532,17 +532,42 @@ progress::-webkit-progress-value {
   background: var(--sun);
   border-radius: 5px;
 }
-.reflection {
-  width: 100%;
-  background: var(--panel);
-  padding: 18px 21px;
-  margin-top: 32px;
+.journal-photos.today-reflection {
+  margin: 28px 0 0;
 }
-.reflection:hover {
+.today-reflection .photo-strip {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 7rem), 1fr));
+  max-width: 37rem;
+}
+.today-reflection .photo-thumb,
+.today-reflection .reflection {
+  aspect-ratio: 1;
+  border-radius: 10px;
+}
+.today-reflection .reflection {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  padding: 14px;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  text-align: left;
+}
+.today-reflection .reflection:hover {
   background: var(--wash);
 }
-.reflection svg:last-child {
-  margin-left: auto;
+.reflection svg:first-child {
+  color: var(--accent);
+}
+.reflection svg:nth-child(2) {
+  color: var(--muted);
+  font-size: 15px;
+}
+.reflection span {
+  grid-column: 1 / -1;
+  align-self: end;
+  line-height: 1.25;
 }
 .entry {
   display: block;

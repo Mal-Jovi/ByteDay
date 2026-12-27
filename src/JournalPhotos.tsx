@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CaretLeft, CaretRight, Plus, X } from "./icons";
 import {
   compressPhoto,
@@ -85,13 +85,20 @@ function PhotoViewer({
 }
 
 type Props = {
-  journal: string;
+  journal: string | null;
+  leadingTile?: ReactNode;
   incoming?: File[];
   save?: (change: PhotoChange) => Promise<boolean>;
   onBusy?: (busy: boolean) => void;
 };
 
-export function JournalPhotos({ journal, save, onBusy, incoming }: Props) {
+export function JournalPhotos({
+  journal,
+  save,
+  onBusy,
+  incoming,
+  leadingTile,
+}: Props) {
   const [photos, setPhotos] = useState<JournalPhoto[]>([]);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -103,6 +110,7 @@ export function JournalPhotos({ journal, save, onBusy, incoming }: Props) {
   const replaceId = useRef<string | null>(null);
   const locked = useRef(false);
   useEffect(() => {
+    if (!journal) return;
     let current = true;
     readJournalPhotos(journal)
       .then((items) => {
@@ -204,12 +212,16 @@ export function JournalPhotos({ journal, save, onBusy, incoming }: Props) {
     input.current.multiple = !id;
     input.current.click();
   }
-  if (!save && !photos.length && !error) return null;
+  if (!leadingTile && !save && !photos.length && !error) return null;
   return (
     <section
       ref={root}
-      aria-label="Journal photos"
-      className={"journal-photos" + (dragging ? " is-dragging" : "")}
+      aria-label={leadingTile ? "Today’s reflection" : "Journal photos"}
+      className={
+        "journal-photos" +
+        (leadingTile ? " today-reflection" : "") +
+        (dragging ? " is-dragging" : "")
+      }
     >
       {save && (
         <div className="photo-heading">
@@ -219,8 +231,9 @@ export function JournalPhotos({ journal, save, onBusy, incoming }: Props) {
           </small>
         </div>
       )}
-      {photos.length > 0 && (
+      {(leadingTile || photos.length > 0) && (
         <div className="photo-strip">
+          {leadingTile}
           {photos.map((photo, i) => (
             <div key={photo.id}>
               <button

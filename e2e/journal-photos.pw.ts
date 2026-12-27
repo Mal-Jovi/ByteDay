@@ -6,6 +6,12 @@ test("dropped and picked photos are compressed, capped, and saved to a photo-onl
   await page.goto("/");
   await page.getByRole("button", { name: "Start on this device" }).click();
   const journal = page.getByRole("button", { name: "Journal", exact: true });
+  const today = page.getByRole("button", { name: "Today", exact: true });
+  const tiles = page.getByRole("region", { name: "Today’s reflection" });
+  await expect(
+    tiles.getByRole("button", { name: "Write today’s reflection" }),
+  ).toBeVisible();
+  await expect(tiles.locator(".photo-thumb")).toHaveCount(0);
   await journal.click();
   const transfer = await page.evaluateHandle(async () => {
     const canvas = document.createElement("canvas");
@@ -85,6 +91,32 @@ test("dropped and picked photos are compressed, capped, and saved to a photo-onl
   await expect(
     editor.getByRole("button", { name: "View photo 3" }),
   ).toBeFocused();
+  await editor.getByRole("button", { name: "Done", exact: true }).click();
+  await today.click();
+  await expect(tiles.locator(".photo-thumb")).toHaveCount(3);
+  const boxes = await tiles.getByRole("button").evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return { x, y, width, height };
+    }),
+  );
+  for (const [index, box] of boxes.entries()) {
+    expect(Math.abs(box.width - box.height)).toBeLessThan(1);
+    expect(Math.abs(box.width - boxes[0].width)).toBeLessThan(1);
+    expect(box.y).toBeCloseTo(boxes[0].y);
+    if (index > 0) expect(box.x).toBeGreaterThan(boxes[index - 1].x);
+  }
+  await tiles.getByRole("button", { name: "View photo 3" }).click();
+  await expect(viewer.getByRole("img")).toHaveAttribute("src", thirdSrc!);
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer.getByRole("img")).toHaveAttribute("src", first!);
+  await page.keyboard.press("Escape");
+  await expect(
+    tiles.getByRole("button", { name: "View photo 3" }),
+  ).toBeFocused();
+  await tiles
+    .getByRole("button", { name: "Review today’s reflection" })
+    .click();
   const chooser = page.waitForEvent("filechooser");
   await editor.getByRole("button", { name: "Replace photo 1" }).click();
   await (await chooser).setFiles(tiny);
@@ -92,6 +124,8 @@ test("dropped and picked photos are compressed, capped, and saved to a photo-onl
   await editor.getByRole("button", { name: "Remove photo 2" }).click();
   await expect(thumbs).toHaveCount(2);
   await editor.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(tiles.locator(".photo-thumb")).toHaveCount(2);
+  await journal.click();
   await expect(day.locator(".photo-thumb")).toHaveCount(2);
   await page.reload();
   await journal.click();
