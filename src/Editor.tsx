@@ -105,23 +105,50 @@ export function Editor({ row }: { row: Row }) {
                   {notes("wins", "What went well?")}
                   {notes("notes", "Where did you struggle?")}
                   {notes("next", "What will you do differently tomorrow?")}
-                  <fieldset className="editor-form ratings">
-                    <legend>Self-assessment</legend>
-                    <div className="actions">
-                      {[1, 2, 3, 4, 5].map((i) => (
-                        <label key={i} className="inline">
-                          <input
-                            type="radio"
-                            name="rating"
-                            value={i}
-                            checked={fields.rating === String(i)}
-                            onChange={() => change({ rating: String(i) })}
-                          />
-                          {i}
-                        </label>
+                  <div className="rating-row">
+                    <label htmlFor="reflection-rating">Self-assessment</label>
+                    <input
+                      id="reflection-rating"
+                      type="range"
+                      min={1}
+                      max={5}
+                      step={1}
+                      value={fields.rating || 1}
+                      aria-valuetext={
+                        fields.rating ? fields.rating + " of 5" : "Not rated"
+                      }
+                      onChange={(e) =>
+                        change({ rating: e.currentTarget.value })
+                      }
+                      onClick={(e) => {
+                        // Clicking the initial stop must also work on an unrated day.
+                        if (!fields.rating)
+                          change({ rating: e.currentTarget.value });
+                      }}
+                      onKeyDown={(e) => {
+                        if (
+                          !fields.rating &&
+                          ["Home", "ArrowLeft", "ArrowDown"].includes(e.key)
+                        ) {
+                          e.preventDefault();
+                          change({ rating: "1" });
+                        }
+                      }}
+                    />
+                    <small aria-hidden="true">
+                      {fields.rating ? fields.rating + " of 5" : "Not rated"}
+                    </small>
+                    <div className="rating-scale" aria-hidden="true">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <span
+                          key={n}
+                          data-selected={fields.rating === String(n)}
+                        >
+                          {n}
+                        </span>
                       ))}
                     </div>
-                  </fieldset>
+                  </div>
                   <JournalPhotos
                     key={row.id}
                     journal={row.id}

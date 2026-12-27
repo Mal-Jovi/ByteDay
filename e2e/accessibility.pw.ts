@@ -60,14 +60,26 @@ test("keyboard entry, chart progress, modal focus and rating selection", async (
   ).toBeVisible();
   await expect(page.getByLabel("What went well?")).toBeFocused();
   for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
-  await expect(page.getByRole("radio", { name: "1" })).toBeFocused();
+  const slider = page.getByRole("slider", { name: "Self-assessment" });
+  await expect(slider).toBeFocused();
+  await expect(slider).toHaveAttribute("aria-valuetext", "Not rated");
   await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("radio", { name: "2" })).toBeChecked();
+  await expect(slider).toHaveValue("2");
   await audit(page);
   await page.keyboard.press("Escape");
   await expect(button("Edit reflection")).toBeFocused();
   await button("Edit reflection").press("Enter");
-  await expect(page.getByRole("radio", { name: "2" })).toBeChecked();
+  await expect(slider).toHaveValue("2");
+  await slider.scrollIntoViewIfNeeded();
+  const track = (await slider.boundingBox())!;
+  const y = track.y + track.height / 2;
+  await page.mouse.move(track.x + track.width / 4, y);
+  await page.mouse.down();
+  await page.mouse.move(track.x + track.width - 2, y, { steps: 8 });
+  await page.mouse.up();
+  await expect(slider).toHaveValue("5");
+  await button("Done").click();
+  await expect(page.getByText("Self-assessment · 5 / 5")).toBeVisible();
 });
 test("accessible launch, navigation and settings in both themes", async ({
   page,
