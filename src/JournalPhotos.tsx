@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Plus, X } from "./icons";
+import { CaretLeft, CaretRight, Plus, X } from "./icons";
 import {
   compressPhoto,
   photoLimit,
@@ -13,28 +13,73 @@ const src = (photo: JournalPhoto) =>
   "data:" + photo.mime + ";base64," + photo.data;
 
 function PhotoViewer({
-  photo,
+  photos,
+  initialIndex,
   close,
 }: {
-  photo: JournalPhoto;
+  photos: JournalPhoto[];
+  initialIndex: number;
   close: () => void;
 }) {
   const dialog = useModal();
+  const [index, setIndex] = useState(initialIndex);
+  const multiple = photos.length > 1;
+  function step(direction: number) {
+    setIndex(
+      (current) => (current + direction + photos.length) % photos.length,
+    );
+  }
   return (
     <dialog
       ref={dialog}
       className="journal-photo-viewer"
       aria-label="Journal photo"
+      onKeyDown={(event) => {
+        if (
+          !multiple ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey
+        )
+          return;
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        event.stopPropagation();
+        step(event.key === "ArrowRight" ? 1 : -1);
+      }}
       onCancel={(event) => {
         event.preventDefault();
         event.stopPropagation();
         close();
       }}
     >
-      <button data-first-field aria-label="Close photo" onClick={close}>
-        <X />
-      </button>
-      <img src={src(photo)} alt="Journal attachment at full size" />
+      <div className="photo-viewer-tools">
+        {multiple && (
+          <small role="status">
+            {index + 1} of {photos.length}
+          </small>
+        )}
+        <button data-first-field aria-label="Close photo" onClick={close}>
+          <X aria-hidden="true" />
+        </button>
+      </div>
+      <div className={multiple ? "photo-stage has-navigation" : "photo-stage"}>
+        {multiple && (
+          <button aria-label="Previous photo" onClick={() => step(-1)}>
+            <CaretLeft aria-hidden="true" />
+          </button>
+        )}
+        <img
+          src={src(photos[index])}
+          alt={`Journal photo ${index + 1} of ${photos.length}`}
+        />
+        {multiple && (
+          <button aria-label="Next photo" onClick={() => step(1)}>
+            <CaretRight aria-hidden="true" />
+          </button>
+        )}
+      </div>
     </dialog>
   );
 }
@@ -51,7 +96,7 @@ export function JournalPhotos({ journal, save, onBusy, incoming }: Props) {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [view, setView] = useState<JournalPhoto | null>(null);
+  const [view, setView] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const root = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -181,7 +226,7 @@ export function JournalPhotos({ journal, save, onBusy, incoming }: Props) {
               <button
                 className="photo-thumb"
                 aria-label={"View photo " + (i + 1)}
-                onClick={() => setView(photo)}
+                onClick={() => setView(i)}
               >
                 <img src={src(photo)} alt="" />
               </button>
@@ -247,7 +292,13 @@ export function JournalPhotos({ journal, save, onBusy, incoming }: Props) {
           {error}
         </p>
       )}
-      {view && <PhotoViewer photo={view} close={() => setView(null)} />}
+      {view !== null && photos[view] && (
+        <PhotoViewer
+          photos={photos}
+          initialIndex={view}
+          close={() => setView(null)}
+        />
+      )}
     </section>
   );
 }

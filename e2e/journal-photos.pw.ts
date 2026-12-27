@@ -37,6 +37,20 @@ test("dropped and picked photos are compressed, capped, and saved to a photo-onl
   const editor = page.getByRole("dialog", { name: /Daily reflection/ });
   const thumbs = editor.locator(".photo-thumb img");
   await expect(thumbs).toHaveCount(1);
+  await editor.getByRole("button", { name: "View photo 1" }).click();
+  const viewer = page.getByRole("dialog", {
+    name: "Journal photo",
+    exact: true,
+  });
+  await expect(viewer).toBeVisible();
+  await expect(viewer.getByRole("button", { name: "Next photo" })).toHaveCount(
+    0,
+  );
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+  await expect(
+    editor.getByRole("button", { name: "View photo 1" }),
+  ).toBeFocused();
   const first = await thumbs.first().getAttribute("src");
   expect(
     Buffer.from(first!.split(",")[1], "base64").length,
@@ -58,6 +72,19 @@ test("dropped and picked photos are compressed, capped, and saved to a photo-onl
   await editor.dispatchEvent("drop", { dataTransfer: transfer });
   await expect(editor.getByRole("alert")).toContainText("three photos");
   await expect(thumbs).toHaveCount(3);
+  const thirdSrc = await thumbs.nth(2).getAttribute("src");
+  await editor.getByRole("button", { name: "View photo 3" }).click();
+  await expect(viewer.getByRole("img")).toHaveAttribute("src", thirdSrc!);
+  await viewer.getByRole("button", { name: "Next photo" }).click();
+  await expect(viewer.getByRole("img")).toHaveAttribute("src", first!);
+  await page.keyboard.press("ArrowLeft");
+  await expect(viewer.getByRole("status")).toHaveText("3 of 3");
+  await viewer.getByRole("button", { name: "Previous photo" }).click();
+  await expect(viewer.getByRole("status")).toHaveText("2 of 3");
+  await page.keyboard.press("Escape");
+  await expect(
+    editor.getByRole("button", { name: "View photo 3" }),
+  ).toBeFocused();
   const chooser = page.waitForEvent("filechooser");
   await editor.getByRole("button", { name: "Replace photo 1" }).click();
   await (await chooser).setFiles(tiny);
@@ -73,6 +100,8 @@ test("dropped and picked photos are compressed, capped, and saved to a photo-onl
   await expect(
     page.getByRole("dialog", { name: "Journal photo" }),
   ).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer.getByRole("status")).toHaveText("2 of 2");
   await page.keyboard.press("Escape");
   await expect(day.getByRole("button", { name: "View photo 1" })).toBeFocused();
   await page.getByLabel("Reflection date").fill("2020-01-01");
