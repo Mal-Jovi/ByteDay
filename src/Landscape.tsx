@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 
+import { IllustratedLandscape } from "./IllustratedLandscape";
 import type { Palette } from "./useTheme";
 
 const artwork = {
@@ -197,6 +198,8 @@ function drawLavender(
 // Draw the landscape at the panel's actual pixel density. Fixed seed keeps the
 // ridgelines and paper grain stable across theme changes and window resizes.
 export function Landscape({ palette }: { palette: Palette }) {
+  if (palette === "arctic" || palette === "croft" || palette === "bishop")
+    return <IllustratedLandscape scene={palette} />;
   return (
     <>
       <LandscapeLayer dark={false} palette={palette} />
@@ -209,7 +212,7 @@ function LandscapeLayer({
   palette,
 }: {
   dark: boolean;
-  palette: Palette;
+  palette: keyof typeof artwork;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
