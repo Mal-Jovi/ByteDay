@@ -24,7 +24,7 @@ On a Mac, **Apple menu → About This Mac** shows your chip or processor. Once B
 
 At the end of the day, **Journal** gives you space for a reflection. **Progress** lets you look back at routines and completed work over a week, month, or quarter.
 
-![ByteDay’s welcome screen with options to start on this device, create a synced workspace, or connect to one](docs/screenshots/readme/welcome.png)
+![“Take it Day ByteDay” welcome screen with options to start on this device, create a synced workspace, or connect to one](docs/screenshots/readme/welcome.png)
 
 ## Use ByteDay on two computers
 

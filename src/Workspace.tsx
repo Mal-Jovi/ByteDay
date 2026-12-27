@@ -60,9 +60,7 @@ export function Welcome({ palette }: { palette: Palette }) {
       </div>
       <section>
         <div className="setup">
-          <h1>
-            Welcome to ByteDay<span>.</span>
-          </h1>
+          <h1>Take it Day ByteDay</h1>
           <p>
             Plan your day, keep track of routines, and reflect on what you’ve
             done.

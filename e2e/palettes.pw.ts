@@ -5,14 +5,22 @@ test("color palette and appearance are independent and persist on reload", async
 }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Take it Day ByteDay", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-palette",
+    "evergreen",
+  );
   await page.getByRole("button", { name: "Start on this device" }).click();
   const settings = page.getByRole("button", { name: "Settings", exact: true });
   const root = page.locator("html");
   await settings.click();
   const palettes = page.getByRole("group", { name: "Color palette" });
-  await expect(palettes.getByRole("radio", { name: "Classic" })).toBeChecked();
+  await expect(
+    palettes.getByRole("radio", { name: "Evergreen" }),
+  ).toBeChecked();
   await expect(palettes.locator(".palette-swatches i")).toHaveCount(16);
-  await palettes.getByRole("radio", { name: "Evergreen" }).check();
   await expect(root).toHaveCSS("background-color", "rgb(248, 250, 255)");
   await expect(page.locator(".brand svg")).toHaveCSS(
     "color",
@@ -45,11 +53,14 @@ test("color palette and appearance are independent and persist on reload", async
       });
   await expect.poll(sun).toBeGreaterThan(40);
   await settings.click();
-  await palettes.getByRole("radio", { name: "Evergreen" }).press("ArrowLeft");
-  await expect(palettes.getByRole("radio", { name: "Classic" })).toBeChecked();
+  await palettes.getByRole("radio", { name: "Evergreen" }).press("ArrowRight");
+  await expect(palettes.getByRole("radio", { name: "Clay" })).toBeChecked();
   await expect(root).toHaveCSS("background-color", "rgb(251, 250, 246)");
   await page.getByRole("button", { name: "Today", exact: true }).click();
   await expect.poll(sun).toBeLessThan(-50);
+  await page.reload();
+  await settings.click();
+  await expect(palettes.getByRole("radio", { name: "Clay" })).toBeChecked();
 });
 
 test("Lavender and Lunar apply to Today in both appearances", async ({

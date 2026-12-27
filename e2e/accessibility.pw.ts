@@ -85,7 +85,9 @@ test("accessible launch, navigation and settings in both themes", async ({
   page,
 }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /Welcome/ })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Take it Day ByteDay", exact: true }),
+  ).toBeVisible();
   await audit(page);
   await page.getByRole("button", { name: /Start on this device/ }).click();
   const nav = page.getByRole("navigation");
