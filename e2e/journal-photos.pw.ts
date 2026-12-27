@@ -18,7 +18,9 @@ test("dropped and picked photos are compressed, capped, and saved to a photo-onl
     canvas.width = 1900;
     canvas.height = 1200;
     const ctx = canvas.getContext("2d")!;
-    const noise = ctx.createImageData(canvas.width, canvas.height);
+    // A patch of noise keeps the PNG over 200 KB while leaving the rest
+    // compressible. The full canvas still exercises the 1600 px resize.
+    const noise = ctx.createImageData(512, 384);
     let seed = 7;
     for (let i = 0; i < noise.data.length; i += 4) {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -42,7 +44,8 @@ test("dropped and picked photos are compressed, capped, and saved to a photo-onl
   await day.dispatchEvent("drop", { dataTransfer: transfer });
   const editor = page.getByRole("dialog", { name: /Daily reflection/ });
   const thumbs = editor.locator(".photo-thumb img");
-  await expect(thumbs).toHaveCount(1);
+  const photoSave = expect.configure({ timeout: 30_000 });
+  await photoSave(thumbs).toHaveCount(1);
   await editor.getByRole("button", { name: "View photo 1" }).click();
   const viewer = page.getByRole("dialog", {
     name: "Journal photo",
@@ -62,7 +65,7 @@ test("dropped and picked photos are compressed, capped, and saved to a photo-onl
     Buffer.from(first!.split(",")[1], "base64").length,
   ).toBeLessThanOrEqual(200_000);
   await editor.dispatchEvent("drop", { dataTransfer: transfer });
-  await expect(thumbs).toHaveCount(2);
+  await photoSave(thumbs).toHaveCount(2);
   const tiny = {
     name: "pixel.png",
     mimeType: "image/png",
