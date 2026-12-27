@@ -238,18 +238,19 @@ test("custom Windows controls operate across dialogs and sync icons align in bot
 test("sync indicator crossfades and holds successful completion for half a second", async ({
   page,
 }) => {
-  const phase = async (phase: string, error = "") => {
+  const phase = async (phase: string, error = "", pending = 0) => {
     await page.evaluate(
-      ({ phase, error }) => {
+      ({ phase, error, pending }) => {
         sessionStorage.syncState = JSON.stringify({
           folder: "/sample",
           last: "2026-12-01",
           phase,
           error,
+          pending,
         });
         window.dispatchEvent(new Event("focus"));
       },
-      { phase, error },
+      { phase, error, pending },
     );
   };
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -286,7 +287,32 @@ test("sync indicator crossfades and holds successful completion for half a secon
   await expect(status).toHaveAccessibleName(/Syncing/);
   await phase("synced");
   await phase("offline", "Folder unavailable");
-  await expect(status).toHaveAccessibleName(/Folder offline/);
+  await expect(status).toHaveAccessibleName(/Changes pending/);
+  await expect(status).toHaveAccessibleDescription("Folder offline");
   await page.clock.runFor(600);
-  await expect(status).toHaveAccessibleName(/Folder offline/);
+  await expect(status).toHaveAccessibleName(/Changes pending/);
+  await expect(status).toHaveAccessibleDescription("Folder offline");
+  // The worker can briefly report unsent changes before the scan starts.
+  await phase("synced");
+  await expect(status).toHaveAccessibleName(/Synced/);
+  await phase("synced", "", 1);
+  await expect(status).toHaveAccessibleName(/Syncing/);
+  await expect(status.locator(".sync-cloud")).toBeVisible();
+  await page.clock.runFor(2000);
+  await phase("queued");
+  await expect(status).toHaveAccessibleName(/Syncing/);
+  await phase("publishing");
+  await page.clock.runFor(2999);
+  await expect(status).toHaveAccessibleName(/Syncing/);
+  await page.clock.runFor(1);
+  await expect(status).toHaveAccessibleName(/Changes pending/);
+  await expect(status.locator(".sync-cloud")).toHaveCount(0);
+  await phase("synced");
+  await expect(status).toHaveAccessibleName(/Synced/);
+  await phase("pending");
+  await expect(status).toHaveAccessibleName(/Syncing/);
+  await page.clock.runFor(50);
+  await phase("failed", "Could not publish");
+  await expect(status).toHaveAccessibleName(/Changes pending/);
+  await expect(status).toHaveAccessibleDescription("Sync failed");
 });

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowsClockwise, Cloud, HardDrives, WarningCircle } from "./icons";
 import type { Snapshot } from "./model";
-import { syncLabel } from "./syncStatus";
+import { syncLabel, syncPhase } from "./syncStatus";
 
 type Props = {
   data: Snapshot;
@@ -18,12 +18,28 @@ export function SyncStatusButton({
   version,
   onClick,
 }: Props) {
-  const status = preview ? "Browser preview" : syncLabel(data);
-  const active =
+  const phase = syncPhase(data);
+  const inProgress =
     !preview &&
-    !!data.folder &&
-    !data.error &&
-    ["checking", "importing", "publishing"].includes(data.phase);
+    ["queued", "pending", "checking", "importing", "publishing"].includes(
+      phase,
+    );
+  const failed = !preview && (phase === "failed" || phase === "offline");
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (!inProgress) return;
+    const timer = window.setTimeout(() => setSlow(true), 5000);
+    return () => window.clearTimeout(timer);
+  }, [inProgress, data.folder]);
+
+  const pending = failed || (inProgress && slow);
+  const active = inProgress && !slow;
+  const status = preview
+    ? "Browser preview"
+    : pending
+      ? "Changes pending"
+      : syncLabel(data);
   const [lastIdleLabel, setLastIdleLabel] = useState(
     active ? "Synced" : status,
   );
@@ -43,7 +59,7 @@ export function SyncStatusButton({
   }, [active, status, holdSyncing]);
 
   const syncing = active || (holdSyncing && status === "Synced");
-  const warning = conflicts > 0 || !!data.error;
+  const warning = conflicts > 0 && !pending;
   const cloud = !warning && (syncing || status === "Synced");
   const OtherIcon = warning
     ? WarningCircle
@@ -52,7 +68,13 @@ export function SyncStatusButton({
       : HardDrives;
 
   return (
-    <button className="sync-status" data-syncing={syncing} onClick={onClick}>
+    <button
+      className="sync-status"
+      data-syncing={syncing}
+      onClick={onClick}
+      title={failed ? syncLabel(data) : undefined}
+      aria-description={failed ? syncLabel(data) : undefined}
+    >
       {cloud ? (
         <Cloud className="sync-cloud" aria-hidden="true">
           <g
