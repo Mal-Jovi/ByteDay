@@ -729,6 +729,9 @@ progress::-webkit-progress-value {
   text-align: left;
   overflow-wrap: anywhere;
 }
+.week th:last-child {
+  width: 44px;
+}
 .week thead th {
   vertical-align: top;
   color: var(--muted);
@@ -738,6 +741,7 @@ progress::-webkit-progress-value {
   border-bottom: 2px solid var(--accent);
 }
 .week .check-hit,
+.week .routine-stats-link,
 .week .review-log {
   width: 34px;
   height: 34px;
@@ -2165,7 +2169,7 @@ label .dropdown-trigger {
   font-variant-numeric: tabular-nums;
 }
 .stats .dropdown-trigger {
-  width: min(34ch, 50%);
+  width: min(21ch, 48%);
 }
 .stats-summary {
   grid-template-columns: repeat(3, 1fr);
@@ -2404,7 +2408,7 @@ label .dropdown-trigger {
     min-height: 2.8em;
   }
   .stats .dropdown-trigger {
-    width: 100%;
+    width: min(21ch, 100%);
   }
   .stats-summary dd span {
     display: block;

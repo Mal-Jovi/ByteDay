@@ -33,7 +33,7 @@ export type Route =
   | "Progress"
   | "Stats"
   | "Settings";
-export type Go = (page: Route, goal?: string) => void;
+export type Go = (page: Route, id?: string) => void;
 export function Add({
   kind,
   goal = "",

@@ -1,6 +1,12 @@
 import { Dropdown } from "./Dropdown";
 import { useMemo, useState } from "react";
-import { CaretLeft, CaretRight, Check, WarningCircle } from "./icons";
+import {
+  CaretLeft,
+  CaretRight,
+  ChartLine,
+  Check,
+  WarningCircle,
+} from "./icons";
 import { format, useApp } from "./store";
 import { history, percent } from "./history";
 import { Add, Goal, type Go } from "./Planner";
@@ -78,7 +84,7 @@ export function Progress({ go }: { go: Go }) {
         <strong className="rate">{percent(score)}</strong>
       </div>
       {weeks === 1 ? (
-        <Week days={days} logs={logs} />
+        <Week days={days} logs={logs} go={go} />
       ) : (
         <Trend
           periods={periods}
@@ -135,7 +141,15 @@ export function Progress({ go }: { go: Go }) {
 }
 
 type Report = ReturnType<typeof history>;
-function Week({ days, logs }: { days: string[]; logs: Report["logs"] }) {
+function Week({
+  days,
+  logs,
+  go,
+}: {
+  days: string[];
+  logs: Report["logs"];
+  go: Go;
+}) {
   const { toggle, today } = useApp();
   return (
     <>
@@ -160,6 +174,7 @@ function Week({ days, logs }: { days: string[]; logs: Report["logs"] }) {
                 </th>
               ))}
               <th scope="col">Total</th>
+              <th scope="col">Stats</th>
             </tr>
           </thead>
           <tbody>
@@ -207,6 +222,21 @@ function Week({ days, logs }: { days: string[]; logs: Report["logs"] }) {
                   );
                 })}
                 <td>{possible ? hits + "/" + possible : "—"}</td>
+                <td>
+                  <button
+                    className="routine-stats-link accent"
+                    aria-label={"View stats for " + routine.fields.title}
+                    title={
+                      routine.conflicts.length
+                        ? "Resolve the routine conflict to view stats"
+                        : "View stats for " + routine.fields.title
+                    }
+                    disabled={routine.conflicts.length > 0}
+                    onClick={() => go("Stats", routine.id)}
+                  >
+                    <ChartLine aria-hidden="true" />
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>

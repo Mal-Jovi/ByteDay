@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { checked, fresh, type Row } from "./model";
 import { history } from "./history";
-import { pointChange, rate, routineStats } from "./routineStats";
+import { percentChange, rate, routineStats } from "./routineStats";
 
 function mark(routine: Row, day: string) {
   const row = checked(routine, day);
@@ -40,9 +40,9 @@ it("uses the same 12 trailing weeks and eligibility as Progress", () => {
     hits: 2,
     possible: 5,
   });
-  expect(pointChange(weeks[11], weeks[10])).toBe(25.7);
-  expect(pointChange(weeks[10], weeks[11])).toBe(-25.7);
-  expect(pointChange(weeks[10], weeks[9])).toBeNull();
+  expect(percentChange(weeks[11], weeks[10])).toBe(180);
+  expect(percentChange(weeks[10], weeks[11])).toBe(-64.3);
+  expect(percentChange(weeks[10], weeks[9])).toBeNull();
 });
 
 it("weights the daily rate by eligible days and includes empty and partial months", () => {
@@ -65,7 +65,7 @@ it("weights the daily rate by eligible days and includes empty and partial month
     hits: 0,
     possible: 2,
   });
-  expect(pointChange(current.months[2], previousMonth)).toBe(50);
+  expect(percentChange(current.months[2], previousMonth)).toBe("from-zero");
   expect(previous).toBeNull();
 });
 
@@ -111,7 +111,7 @@ it("compares January with December and waits for more than a year of tracking", 
     hits: 1,
     possible: 2,
   });
-  expect(pointChange(current.summary, previous!.summary)).toBe(-50);
+  expect(percentChange(current.summary, previous!.summary)).toBe(-100);
 });
 
 it("stops at February 28 in a non-leap year and counts leap days in completed months", () => {
@@ -188,4 +188,17 @@ it("splits quarters into non-overlapping weeks and caps the last one at the cuto
   expect(
     winter.map((s) => s.periods.reduce((n, p) => n + p.possible, 0)),
   ).toEqual([90, 91]);
+});
+
+it("compares rates relative to the previous rate and handles zero baselines", () => {
+  const before = { hits: 4, possible: 10 };
+  const after = { hits: 3, possible: 5 };
+  const zero = { hits: 0, possible: 7 };
+  expect(percentChange(after, before)).toBe(50);
+  expect(percentChange(before, after)).toBe(-33.3);
+  expect(percentChange(zero, before)).toBe(-100);
+  expect(percentChange(after, zero)).toBe("from-zero");
+  expect(percentChange(zero, zero)).toBe(0);
+  expect(percentChange(before, { hits: 2, possible: 5 })).toBe(0);
+  expect(percentChange({ hits: 0, possible: 0 }, before)).toBeNull();
 });

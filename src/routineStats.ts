@@ -20,11 +20,12 @@ export function rate(score: Score) {
   return score.possible ? (100 * score.hits) / score.possible : null;
 }
 
-export function pointChange(current: Score, previous: Score) {
-  const a = rate(current);
-  const b = rate(previous);
-  if (a === null || b === null) return null;
-  return Math.round((a - b) * 10) / 10;
+export function percentChange(current: Score, previous: Score) {
+  const now = rate(current);
+  const before = rate(previous);
+  if (now === null || before === null) return null;
+  if (before === 0) return now === 0 ? 0 : "from-zero";
+  return Math.round(((now - before) / before) * 1000) / 10;
 }
 
 export function routineStats(rows: Row[], routine: Row, today: string) {

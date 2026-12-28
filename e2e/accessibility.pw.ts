@@ -645,9 +645,9 @@ test("Stats compares like periods, switches routines and exposes chart values by
       .getByRole("row", { name: new RegExp(label) })
       .getByRole("cell")
       .last();
-  await expect(change("Last 7 days")).toHaveText("+28.6 pts");
-  await expect(change("Month to date")).toHaveText("+14.3 pts");
-  await expect(change("Year to date")).toHaveText("+3 pts");
+  await expect(change("Last 7 days")).toHaveText("From 0%");
+  await expect(change("Month to date")).toHaveText("+100%");
+  await expect(change("Year to date")).toHaveText("+200%");
   const months = page.getByRole("radiogroup", { name: "Year chart" });
   await expect(months.getByRole("radio")).toHaveCount(3);
   const march = months.getByRole("radio", {
@@ -694,7 +694,7 @@ test("Stats compares like periods, switches routines and exposes chart values by
   await expect(chart("Week")).toHaveCount(7);
   await expect(chart("Week").last()).toBeChecked();
   await expect(page.locator(".trend-stage [inert]")).toHaveCount(0);
-  await expect(change("Year to date")).toHaveText("+3 pts");
+  await expect(change("Year to date")).toHaveText("+200%");
   await page.getByRole("button", { name: "Switch theme" }).click();
   await page.setViewportSize({ width: 840, height: 620 });
   await audit(page);
@@ -777,4 +777,85 @@ test("Stats crossfades chart changes and settles after rapid switches", async ({
     stage.getByRole("radiogroup", { name: "Week chart" }),
   ).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("weekly Progress shortcuts open the exact routine without changing the active goal", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 840, height: 620 });
+  await page.clock.setFixedTime(new Date(2026, 2, 7, 12));
+  await page.addInitScript(() => {
+    const row = {
+      created: 1,
+      conflicts: [],
+      deleted: false,
+      versions: [],
+      heads: [],
+    };
+    const rows = [
+      {
+        ...row,
+        id: "walk",
+        kind: "routine",
+        fields: { title: "Evening walk", start: "2026-01-01" },
+      },
+      {
+        ...row,
+        id: "read",
+        kind: "routine",
+        fields: { title: "Read", start: "2026-03-06" },
+      },
+      {
+        ...row,
+        id: "long",
+        kind: "routine",
+        fields: {
+          title: "Read a chapter of a novel before bed every evening",
+          start: "2026-03-07",
+        },
+      },
+      {
+        ...row,
+        id: "checked",
+        kind: "check",
+        fields: { routine: "read", date: "2026-03-06", done: "yes" },
+      },
+      { ...row, id: "goal", kind: "goal", fields: { title: "Learn to draw" } },
+    ];
+    localStorage.setItem(
+      "byteday:preview",
+      JSON.stringify({ ready: true, rows }),
+    );
+    localStorage.setItem("byteday:preview:draft:selected-goal", "goal");
+  });
+  await page.goto("/");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Progress").click();
+  const table = page.getByRole("table", { name: "Weekly routine check-ins" });
+  await expect(table.getByRole("columnheader").last()).toHaveText("Stats");
+  await expect(
+    table.getByRole("button", { name: /View stats for/ }),
+  ).toHaveCount(3);
+  const shortcut = button("View stats for Read");
+  await expect(shortcut).toBeInViewport();
+  await shortcut.press("Enter");
+  const picker = page.getByRole("combobox", { name: "Routine" });
+  await expect(picker).toHaveText("Read");
+  await expect(page.locator(".stats-summary dd").first()).toHaveText(
+    "1 of 2 days",
+  );
+  await expect(button("Stats")).toHaveAttribute("aria-current", "page");
+  await button("Progress").click();
+  await button("View stats for Evening walk").click();
+  await expect(picker).toHaveText("Evening walk");
+  await picker.click();
+  await page.getByRole("option", { name: /Read a chapter/ }).click();
+  await expect(picker).toContainText("Read a chapter");
+  expect((await picker.boundingBox())!.width).toBeLessThan(240);
+  expect(
+    await page.evaluate(() =>
+      localStorage.getItem("byteday:preview:draft:selected-goal"),
+    ),
+  ).toBe("goal");
 });

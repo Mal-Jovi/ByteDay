@@ -1,11 +1,11 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Dropdown } from "./Dropdown";
 import { routineStart } from "./history";
 import { ArrowDown, ArrowUp, CaretRight } from "./icons";
 import { Add, type Go } from "./Planner";
 import {
   periodLabel,
-  pointChange,
+  percentChange,
   rate,
   routineStats,
   type Period,
@@ -14,7 +14,7 @@ import {
 import { RoutineTrend } from "./RoutineTrend";
 import { format, useApp } from "./store";
 
-const points = new Intl.NumberFormat("en-US", {
+const percent = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 1,
   signDisplay: "exceptZero",
 });
@@ -47,8 +47,9 @@ function Comparison({
   current: Period;
   previous: Period;
 }) {
-  const change = pointChange(current, previous);
-  const Arrow = (change ?? 0) > 0 ? ArrowUp : ArrowDown;
+  const change = percentChange(current, previous);
+  const rising = change === "from-zero" || (change !== null && change > 0);
+  const Arrow = rising ? ArrowUp : ArrowDown;
   return (
     <tr>
       <th scope="row">{label}</th>
@@ -60,12 +61,9 @@ function Comparison({
         ) : change === 0 ? (
           "No change"
         ) : (
-          <span
-            className="stats-delta"
-            data-direction={change > 0 ? "up" : "down"}
-          >
+          <span className="stats-delta" data-direction={rising ? "up" : "down"}>
             <Arrow aria-hidden="true" weight="bold" />
-            {points.format(change)} pts
+            {change === "from-zero" ? "From 0%" : percent.format(change) + "%"}
           </span>
         )}
       </td>
@@ -134,16 +132,15 @@ function Report({ stats }: { stats: RoutineStats }) {
         </table>
       </div>
       <p className="helper-text">
-        Changes are in percentage points. Averages include partial months from
-        the routine’s start date.
+        Changes are relative to the previous completion rate. Averages include
+        partial months from the routine’s start date.
       </p>
     </>
   );
 }
 
-export function Stats({ go }: { go: Go }) {
+export function Stats({ go, selected }: { go: Go; selected: string }) {
   const { data, today, of, issues } = useApp();
-  const [selected, select] = useState("");
   const routines = of("routine").filter((r) => !r.conflicts.length);
   const routine = routines.find((r) => r.id === selected) ?? routines[0];
   const stats = useMemo(
@@ -164,7 +161,7 @@ export function Stats({ go }: { go: Go }) {
                 value: r.id,
                 label: r.fields.title,
               }))}
-              onChange={select}
+              onChange={(id) => go("Stats", id)}
             />
           </>
         )}
