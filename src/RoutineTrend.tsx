@@ -1,75 +1,109 @@
-import { useState } from "react";
-import { format } from "./model";
+import { useEffect, useState, type ReactNode } from "react";
+import { CaretLeft, CaretRight } from "./icons";
 import {
-  periodLabel,
-  rate,
-  type Period,
+  trendRanges,
   type RoutineStats,
+  type TrendRange,
 } from "./routineStats";
+import { TrendPlot, yearColor } from "./TrendPlot";
 
-const months = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-
-function reading(period: Period) {
-  const value = rate(period);
-  return value !== null
-    ? `${value.toFixed(1)}% (${period.hits}/${period.possible})`
-    : "No data";
-}
-
-function Bar({ period }: { period: Period }) {
-  const value = rate(period);
-  return value === null ? (
-    <span className="missing-bar">—</span>
-  ) : (
-    <span className="routine-bar" style={{ height: value + "%" }} />
+// Keep the old plot for one transition only. Its radio group is inert and
+// separate from the live chart so keyboard focus stays with the controls.
+type Frame = { view: string; children: ReactNode };
+function Crossfade({ view, children }: Frame) {
+  const [current, setCurrent] = useState({ view, children });
+  const [outgoing, setOutgoing] = useState<Frame | null>(null);
+  if (current.view !== view || current.children !== children) {
+    if (current.view !== view) {
+      setOutgoing(
+        matchMedia("(prefers-reduced-motion: reduce)").matches ? null : current,
+      );
+    }
+    setCurrent({ view, children });
+  }
+  useEffect(() => {
+    if (!outgoing) return;
+    const timer = window.setTimeout(() => setOutgoing(null), 300);
+    return () => window.clearTimeout(timer);
+  }, [outgoing]);
+  return (
+    <div className="trend-stage">
+      {outgoing && (
+        <div key={outgoing.view} inert aria-hidden="true">
+          {outgoing.children}
+        </div>
+      )}
+      <div key={view}>{children}</div>
+    </div>
   );
 }
 
 export function RoutineTrend({ stats }: { stats: RoutineStats }) {
-  const { current, previous, weeks } = stats;
-  const [weekly, setWeekly] = useState(false);
-  const [selected, select] = useState<number | null>(null);
-  const [hover, preview] = useState<number | null>(null);
-  const periods = weekly ? weeks : current.months;
-  const comparison = weekly ? null : previous;
-  const active =
-    selected !== null && periods[selected] ? selected : periods.length - 1;
-  const index = hover !== null && periods[hover] ? hover : active;
-  const currentPeriod = periods[index];
-  const priorPeriod = comparison?.months[index];
+  const { years, routineId, previous } = stats;
+  const [range, setRange] = useState<TrendRange>("Year");
+  const key = routineId + ":" + years[0] + ":" + stats.start;
+  const [filters, setFilters] = useState<{
+    key: string;
+    visible: number[];
+    back: number;
+  }>();
+  const { visible, back } =
+    filters?.key === key
+      ? filters
+      : {
+          visible: years.slice(0, previous ? 2 : 1),
+          back: 0,
+        };
+  const series = stats.trend(range, visible, back);
+  const setBack = (back: number) => setFilters({ key, visible, back });
+  const first = series[0].periods[0].first;
+  const canGoBack = first > visible[0] + "-01-01" && first > stats.start;
+
+  function toggle(year: number) {
+    if (visible.length === 1 && visible.includes(year)) return;
+    const next = years.filter((y) =>
+      y === year ? !visible.includes(y) : visible.includes(y),
+    );
+    setFilters({ key, visible: next, back: year === years[0] ? 0 : back });
+  }
 
   return (
     <section aria-labelledby="consistency-title" className="routine-trend">
       <div className="line">
         <h2 id="consistency-title">Consistency</h2>
+        <div className="trend-years" role="group" aria-label="Years on chart">
+          {years.map((year) => (
+            <button
+              key={year}
+              aria-pressed={visible.includes(year)}
+              aria-disabled={visible.length === 1 && visible.includes(year)}
+              onClick={() => toggle(year)}
+            >
+              <i
+                style={{
+                  backgroundColor: visible.includes(year)
+                    ? yearColor(years[0], year)
+                    : undefined,
+                }}
+              />
+              {year}
+            </button>
+          ))}
+        </div>
         <div
           className="appearances"
           role="radiogroup"
           aria-label="Trend period"
         >
-          {["12 weeks", "This year"].map((label, i) => (
+          {trendRanges.map((label) => (
             <label key={label}>
               <input
                 type="radio"
                 name="trend-period"
-                checked={weekly === (i === 0)}
+                checked={range === label}
                 onChange={() => {
-                  setWeekly(i === 0);
-                  select(null);
-                  preview(null);
+                  setRange(label);
+                  setBack(0);
                 }}
               />
               <span>{label}</span>
@@ -77,66 +111,28 @@ export function RoutineTrend({ stats }: { stats: RoutineStats }) {
           ))}
         </div>
       </div>
-      <div className="trend-reading" aria-hidden="true">
-        <strong>{periodLabel(currentPeriod)}</strong>
-        <span>
-          {priorPeriod && currentPeriod.last.slice(0, 4) + " · "}
-          {reading(currentPeriod)}
-        </span>
-        {priorPeriod && (
-          <span>
-            {priorPeriod.last.slice(0, 4)} · {reading(priorPeriod)}
-          </span>
-        )}
-      </div>
-      <div
-        className="routine-plot"
-        role="radiogroup"
-        aria-label={weekly ? "Weeks ending" : "Months this year"}
-      >
-        {[100, 75, 50, 25, 0].map((n) => (
-          <div
-            className="plot-rule"
-            key={n}
-            style={{ bottom: n + "%" }}
-            aria-hidden="true"
-          >
-            <span>{n}%</span>
+      <div className="trend-body">
+        {range !== "Year" && (
+          <div className="trend-page">
+            <button
+              aria-label={"Previous " + range.toLowerCase()}
+              disabled={!canGoBack}
+              onClick={() => setBack(back + 1)}
+            >
+              <CaretLeft />
+            </button>
+            <button
+              aria-label={"Next " + range.toLowerCase()}
+              disabled={!back}
+              onClick={() => setBack(back - 1)}
+            >
+              <CaretRight />
+            </button>
           </div>
-        ))}
-        {Array.from({ length: 12 }, (_, i) => {
-          const period = periods[i];
-          const last = comparison?.months[i];
-          const label = weekly ? format(period.last) : months[i];
-          if (!period)
-            return (
-              <div key={i} className="plot-column" aria-hidden="true">
-                <small>{label}</small>
-              </div>
-            );
-          return (
-            <label key={i} className="plot-column" data-active={i === index}>
-              <input
-                type="radio"
-                name="trend-point"
-                checked={active === i}
-                onChange={() => select(i)}
-                onKeyDown={() => preview(null)}
-                onMouseEnter={() => preview(i)}
-                onMouseLeave={() => preview(null)}
-                aria-label={
-                  periodLabel(period) +
-                  " · " +
-                  reading(period) +
-                  (last ? ", " + periodLabel(last) + " · " + reading(last) : "")
-                }
-              />
-              <Bar period={period} />
-              {last && <Bar period={last} />}
-              <small>{label}</small>
-            </label>
-          );
-        })}
+        )}
+        <Crossfade view={[routineId, range, back, ...visible].join(":")}>
+          <TrendPlot series={series} range={range} currentYear={years[0]} />
+        </Crossfade>
       </div>
     </section>
   );

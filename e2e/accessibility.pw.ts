@@ -648,7 +648,7 @@ test("Stats compares like periods, switches routines and exposes chart values by
   await expect(change("Last 7 days")).toHaveText("+28.6 pts");
   await expect(change("Month to date")).toHaveText("+14.3 pts");
   await expect(change("Year to date")).toHaveText("+3 pts");
-  const months = page.getByRole("radiogroup", { name: "Months this year" });
+  const months = page.getByRole("radiogroup", { name: "Year chart" });
   await expect(months.getByRole("radio")).toHaveCount(3);
   const march = months.getByRole("radio", {
     name: /Mar 1 .*2026.*2\/7.*2025.*1\/7/,
@@ -658,12 +658,43 @@ test("Stats compares like periods, switches routines and exposes chart values by
   await expect(months.getByRole("radio", { name: /^Feb/ })).toBeChecked();
   await expect(page.locator(".trend-reading")).toContainText("3.6% (1/28)");
   await audit(page);
-  await page
-    .getByRole("radio", { name: "This year", exact: true })
-    .press("ArrowLeft");
-  const weeks = page.getByRole("radiogroup", { name: "Weeks ending" });
-  await expect(weeks.getByRole("radio")).toHaveCount(12);
-  await expect(weeks.getByRole("radio").last()).toBeChecked();
+  await expect(
+    change("Last 7 days").locator('[data-direction="up"] svg'),
+  ).toBeVisible();
+  const year = (year: string) =>
+    page.getByRole("button", { name: year, exact: true });
+  await expect(year("2024")).toHaveAttribute("aria-pressed", "false");
+  await year("2024").click();
+  await expect(months.getByRole("radio").last()).toHaveAccessibleName(
+    /2024.*No data/,
+  );
+  await year("2026").click();
+  await expect(months.getByRole("radio")).toHaveCount(12);
+  await year("2025").click();
+  await expect(year("2024")).toBeDisabled();
+  await expect(months.getByRole("radio").last()).toHaveAccessibleName(
+    /^Dec 1 .*2024.*0\/31/,
+  );
+  await year("2026").click();
+  await year("2024").click();
+  const mode = (name: string) => page.getByRole("radio", { name, exact: true });
+  const chart = (range: string) =>
+    page.getByRole("radiogroup", { name: range + " chart" }).getByRole("radio");
+  await mode("Year").press("ArrowLeft");
+  await expect(chart("Quarter")).toHaveCount(10);
+  await mode("Quarter").press("ArrowLeft");
+  await expect(chart("Month")).toHaveCount(7);
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await expect(chart("Month")).toHaveCount(28);
+  await expect(chart("Month").first()).toHaveAccessibleName(
+    /Feb 1, 2026.*1\/1/,
+  );
+  await page.getByRole("button", { name: "Next month" }).click();
+  await mode("Month").press("ArrowLeft");
+  await expect(chart("Week")).toHaveCount(7);
+  await expect(chart("Week").last()).toBeChecked();
+  await expect(page.locator(".trend-stage [inert]")).toHaveCount(0);
+  await expect(change("Year to date")).toHaveText("+3 pts");
   await page.getByRole("button", { name: "Switch theme" }).click();
   await page.setViewportSize({ width: 840, height: 620 });
   await audit(page);
@@ -672,9 +703,78 @@ test("Stats compares like periods, switches routines and exposes chart values by
   await page.getByRole("option", { name: "Read" }).click();
   await expect(summary).toHaveText(["0 of 1 days", "0.0%", "0.0 check-ins"]);
   await expect(change("Year to date")).toHaveCount(0);
+  await expect(year("2024")).toHaveCount(0);
   await expect(change("Last 7 days")).toHaveText("—");
   await routine.click();
   await page.getByRole("option", { name: "Stretch" }).click();
   await expect(page.getByText(/Tracking starts on .*April 1/)).toBeVisible();
   await expect(page.getByRole("table")).toHaveCount(0);
+});
+
+test("Stats crossfades chart changes and settles after rapid switches", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.clock.setFixedTime(new Date(2026, 2, 14, 12));
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error" && !m.text().includes("404"))
+      errors.push(m.text());
+  });
+  await page.addInitScript(() => {
+    const base = {
+      created: 1,
+      conflicts: [],
+      deleted: false,
+      versions: [],
+      heads: [],
+    };
+    const rows = [
+      {
+        ...base,
+        id: "r",
+        kind: "routine",
+        fields: { title: "Walk", start: "2024-01-01" },
+      },
+      {
+        ...base,
+        id: "c",
+        kind: "check",
+        fields: { routine: "r", date: "2026-03-07", done: "yes" },
+      },
+    ];
+    localStorage.setItem(
+      "byteday:preview",
+      JSON.stringify({ ready: true, rows }),
+    );
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Stats" }).click();
+  await expect(
+    page.locator('[data-direction="down"] svg').first(),
+  ).toBeVisible();
+  const stage = page.locator(".trend-stage");
+  const names = await stage.evaluate((el) => {
+    const controls = document.querySelectorAll<HTMLInputElement>(
+      '[name="trend-period"]',
+    );
+    controls[0].click();
+    return el
+      .getAnimations({ subtree: true })
+      .map((a) => (a as CSSAnimation).animationName)
+      .sort();
+  });
+  expect(names).toEqual(["plot-in", "plot-out"]);
+  await page.locator(".trend-years").evaluate((el) => {
+    const year = el.querySelector("button")!;
+    year.click();
+    year.click();
+  });
+  await expect(stage.getByRole("radiogroup")).toHaveCount(1);
+  await expect(stage.locator("[inert]")).toHaveCount(0);
+  await expect(
+    stage.getByRole("radiogroup", { name: "Week chart" }),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
 });

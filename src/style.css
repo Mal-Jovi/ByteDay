@@ -2180,6 +2180,64 @@ label .dropdown-trigger {
 }
 .routine-trend .line {
   margin-top: 20px;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.trend-years,
+.trend-page {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.trend-years button {
+  font-variant-numeric: tabular-nums;
+  gap: 6px;
+  padding: 6px 9px;
+  border: 1px solid var(--edge);
+}
+.trend-years [aria-pressed="true"] {
+  background: var(--paper);
+}
+.trend-years [aria-pressed="false"] {
+  color: var(--muted);
+}
+.trend-years [aria-pressed="false"] i {
+  border: 1px solid currentColor;
+}
+.trend-years [aria-disabled="true"] {
+  cursor: default;
+}
+.trend-body,
+.trend-stage {
+  position: relative;
+}
+.trend-page {
+  position: absolute;
+  z-index: 1;
+  top: -5px;
+}
+.trend-page button {
+  padding: 5px;
+}
+.trend-reading:not([data-range="Year"]) strong {
+  padding-left: 70px;
+}
+.trend-stage > [inert] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: plot-out 260ms ease-in-out both;
+}
+.trend-stage > [inert] + div {
+  animation: plot-in 260ms ease-in-out both;
+}
+@keyframes plot-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes plot-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 .stats > .line {
   margin-bottom: 18px;
@@ -2199,22 +2257,15 @@ label .dropdown-trigger {
 .trend-reading span {
   gap: 6px;
 }
-.trend-reading span::before {
-  content: "";
+.trend-years i,
+.trend-reading i {
   border-radius: 2px;
   width: 11px;
   height: 11px;
-  background: var(--accent);
-}
-.trend-reading span + span::before,
-.routine-bar + .routine-bar,
-.missing-bar + .routine-bar {
-  background: var(--muted);
 }
 .routine-plot {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
   height: clamp(120px, 18vh, 230px);
   margin: 24px 0 0 45px;
 }
@@ -2235,12 +2286,19 @@ label .dropdown-trigger {
   display: flex;
   justify-content: center;
   align-items: flex-end;
-  gap: 3px;
+  gap: min(4%, 3px);
   margin: 0;
+  border-radius: 5px 5px 0 0;
+  transition: background-color 150ms ease-out;
+}
+.routine-plot[data-range="Month"] .plot-column {
+  gap: min(4%, 1px);
+}
+.routine-plot[data-range="Quarter"] .plot-column small {
+  white-space: nowrap;
 }
 .plot-column[data-active="true"] {
   background: color-mix(in srgb, var(--accent) 9%, transparent);
-  border-radius: 5px 5px 0 0;
 }
 .plot-column small {
   position: absolute;
@@ -2269,6 +2327,8 @@ label .dropdown-trigger {
 .routine-bar,
 .missing-bar {
   width: min(30%, 22px);
+  min-width: 0;
+  overflow: hidden;
   min-height: 3px;
   text-align: center;
 }
@@ -2294,10 +2354,25 @@ label .dropdown-trigger {
   font-weight: 500;
 }
 .stats-changes thead th,
-.stats-changes td span {
+.stats-changes td span:not(.stats-delta) {
   font-size: 13px;
   color: var(--muted);
   font-weight: 400;
+}
+.stats-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+}
+.stats-delta[data-direction="down"] {
+  color: light-dark(#a23226, #ff998c);
+}
+.stats-delta[data-direction="up"] {
+  color: light-dark(#146c47, #77dba3);
+}
+.stats-delta svg {
+  font-size: 16px;
 }
 .stats-changes tr > :last-child {
   text-align: right;
@@ -2309,7 +2384,19 @@ label .dropdown-trigger {
     font-size: 11px;
   }
 }
+@media (max-width: 1080px) {
+  .trend-years {
+    order: 1;
+    width: 100%;
+  }
+}
 @media (max-width: 600px) {
+  .routine-trend .appearances span {
+    padding-inline: 9px;
+  }
+  .routine-plot[data-range="Month"] .plot-column:nth-child(odd) small {
+    visibility: hidden;
+  }
   .routine-trend {
     padding-bottom: 60px;
   }
@@ -2336,7 +2423,27 @@ label .dropdown-trigger {
     white-space: nowrap;
     font-size: 10px;
   }
-  .stats-changes {
-    min-width: 465px;
+  .stats-changes thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .stats-changes tbody,
+  .stats-changes tr {
+    display: grid;
+  }
+  .stats-changes tr {
+    grid-template-columns: 1fr 1fr;
+    border-bottom: 1px solid var(--edge);
+    padding-block: 8px;
+  }
+  .stats-changes :is(th, td) {
+    border: none;
+    padding: 3px 0;
+  }
+  .stats-changes tr > :last-child {
+    grid-area: 1 / 2;
+  }
+  .stats-changes td:nth-child(3) {
+    text-align: right;
   }
 }

@@ -1,3 +1,5 @@
+export { ArrowDown } from "@phosphor-icons/react/dist/csr/ArrowDown";
+export { ArrowUp } from "@phosphor-icons/react/dist/csr/ArrowUp";
 export { ArrowRight } from "@phosphor-icons/react/dist/csr/ArrowRight";
 export { ArrowUpRight } from "@phosphor-icons/react/dist/csr/ArrowUpRight";
 export { ArrowsClockwise } from "@phosphor-icons/react/dist/csr/ArrowsClockwise";

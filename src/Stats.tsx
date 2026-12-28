@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Dropdown } from "./Dropdown";
 import { routineStart } from "./history";
-import { CaretRight } from "./icons";
+import { ArrowDown, ArrowUp, CaretRight } from "./icons";
 import { Add, type Go } from "./Planner";
 import {
   periodLabel,
@@ -48,17 +48,26 @@ function Comparison({
   previous: Period;
 }) {
   const change = pointChange(current, previous);
+  const Arrow = (change ?? 0) > 0 ? ArrowUp : ArrowDown;
   return (
     <tr>
       <th scope="row">{label}</th>
       <PeriodCell period={current} />
       <PeriodCell period={previous} />
-      <td className="accent">
-        {change === null
-          ? "—"
-          : change === 0
-            ? "No change"
-            : points.format(change) + " pts"}
+      <td>
+        {change === null ? (
+          "—"
+        ) : change === 0 ? (
+          "No change"
+        ) : (
+          <span
+            className="stats-delta"
+            data-direction={change > 0 ? "up" : "down"}
+          >
+            <Arrow aria-hidden="true" weight="bold" />
+            {points.format(change)} pts
+          </span>
+        )}
       </td>
     </tr>
   );
@@ -170,7 +179,7 @@ export function Stats({ go }: { go: Go }) {
       ) : routineStart(routine) > today ? (
         <p>Tracking starts on {format(routineStart(routine), true)}.</p>
       ) : (
-        <Report key={routine.id} stats={stats} />
+        <Report stats={stats} />
       )}
       {issues.some((r) => r.kind === "routine" || r.kind === "check") && (
         <button className="accent" onClick={() => go("Settings")}>

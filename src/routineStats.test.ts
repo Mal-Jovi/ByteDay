@@ -129,3 +129,63 @@ it("stops at February 28 in a non-leap year and counts leap days in completed mo
     hits: 1,
   });
 });
+
+it("offers every tracked year and opens full historical years when this year is hidden", () => {
+  const r = fresh("routine", { start: "2023-10-16" });
+  const rows = [
+    r,
+    mark(r, "2023-10-16"),
+    mark(r, "2025-12-31"),
+    mark(r, "2026-03-08"),
+  ];
+  const stats = routineStats(rows, r, "2026-03-07");
+  expect(stats.years).toEqual([2026, 2025, 2024, 2023]);
+  const [current, prior] = stats.trend("Year", [2026, 2025], 0);
+  expect(current.periods).toEqual(stats.current.months);
+  expect(prior.periods).toEqual(stats.previous?.months);
+  const [last, first] = stats.trend("Year", [2025, 2023], 0);
+  expect(last.periods[11]).toMatchObject({ hits: 1, last: "2025-12-31" });
+  expect(first.periods[8].possible).toBe(0);
+  expect(first.periods[9]).toMatchObject({ hits: 1, possible: 16 });
+});
+
+it("charts trailing weeks across New Year and daily check-ins in leap and ordinary months", () => {
+  const r = fresh("routine", { start: "2023-01-01" });
+  const rows = [r, mark(r, "2024-02-29")];
+  const january = routineStats(rows, r, "2026-01-03");
+  const days = january.trend("Week", [2026], 0)[0].periods;
+  expect(days).toHaveLength(7);
+  expect(days[0].first).toBe("2025-12-28");
+  expect(days[6].last).toBe("2026-01-03");
+  const march = routineStats(rows, r, "2026-03-11");
+  const [current, leap] = march.trend("Month", [2026, 2024], 1);
+  expect(current.periods).toHaveLength(28);
+  expect(leap.periods[28]).toMatchObject({
+    first: "2024-02-29",
+    hits: 1,
+    possible: 1,
+  });
+  expect(march.trend("Month", [2026], 0)[0].periods).toHaveLength(11);
+  expect(march.trend("Week", [2026], 1)[0].periods.at(-1)?.last).toBe(
+    "2026-03-04",
+  );
+});
+
+it("splits quarters into non-overlapping weeks and caps the last one at the cutoff", () => {
+  const r = fresh("routine", { start: "2022-01-01" });
+  const stats = routineStats([r], r, "2026-10-03");
+  const [current] = stats.trend("Quarter", [2026], 0);
+  expect(current.periods).toEqual([
+    { first: "2026-10-01", last: "2026-10-03", hits: 0, possible: 3 },
+  ]);
+  const [summer] = stats.trend("Quarter", [2026], 1);
+  expect(summer.periods[0].first).toBe("2026-07-01");
+  expect(summer.periods.at(-1)).toMatchObject({
+    last: "2026-09-30",
+    possible: 1,
+  });
+  const winter = stats.trend("Quarter", [2026, 2024], 3);
+  expect(
+    winter.map((s) => s.periods.reduce((n, p) => n + p.possible, 0)),
+  ).toEqual([90, 91]);
+});

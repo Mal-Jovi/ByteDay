@@ -24,7 +24,9 @@ On a Mac, **Apple menu → About This Mac** shows your chip or processor. Once B
 
 At the end of the day, **Journal** gives you space for a reflection. **Progress** lets you look back at routines and completed work over a week, month, or quarter.
 
-Open **Stats** and choose a routine to see its weekly and monthly trends. Select a bar to see the exact check-ins. The daily average is the share of tracked days completed this year. The monthly average counts check-ins per tracked month, including partial months. Stats compares the last seven days with the seven before them and this month with the same part of last month. After more than a year of tracking, it also compares this year through today with the same period last year.
+Open **Stats** and choose a routine. **Week** and **Month** show daily check-ins, **Quarter** shows weekly consistency, and **Year** shows monthly consistency. Use the arrows to browse earlier periods. Select a bar to inspect the counts. Toggle years to compare them side by side. Hide the current year to explore complete past years.
+
+The summary and comparisons stay anchored to today. The daily average is the share of tracked days completed this year. The monthly average counts check-ins per tracked month, including partial months. Arrows show whether consistency rose or fell from the previous seven days or the same part of last month. After more than a year of tracking, Stats also compares this year through today with the same period last year.
 
 ![“Take it Day ByteDay” welcome screen with options to start on this device, create a synced workspace, or connect to one](docs/screenshots/readme/welcome.png)
 
