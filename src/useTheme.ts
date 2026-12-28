@@ -3,10 +3,13 @@ import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 export const appearances = ["system", "light", "dark"] as const;
 export type Appearance = (typeof appearances)[number];
 export const palettes = {
-  classic: "Classic",
   evergreen: "Evergreen",
+  classic: "Clay",
   lavender: "Lavender",
   monochrome: "Lunar",
+  arctic: "Arctic",
+  croft: "Croft",
+  bishop: "Bishop",
 } as const;
 export type Palette = keyof typeof palettes;
 const systemQuery = "(prefers-color-scheme: dark)";
@@ -26,7 +29,7 @@ export function useTheme() {
     const saved = localStorage.getItem("byteday:palette");
     return (
       Object.keys(palettes).find((key): key is Palette => key === saved) ??
-      "classic"
+      "evergreen"
     );
   });
   const systemDark = useSyncExternalStore(

@@ -111,6 +111,88 @@
   --wash: #353535;
 }
 
+[data-palette="arctic"] {
+  --polar-glow: #5ab8b5;
+  --polar-shore: #586e83;
+  --paper: #f3f8fc;
+  --panel: #dceaf4;
+  --muted: #526b84;
+  --ink: #193451;
+  --accent: #245cca;
+  --sun: #245cca;
+  --edge: #c2d4e1;
+  --wash: color-mix(in srgb, #245cca 13%, #f3f8fc);
+  --page-glow: #245cca29;
+  --art-caption: #193451;
+}
+:root[data-theme="dark"][data-palette="arctic"],
+[data-theme="dark"] .palette-swatches[data-palette="arctic"] {
+  --polar-glow: #84e6cc;
+  --polar-shore: #101827;
+  --paper: #101d30;
+  --panel: #1b3049;
+  --muted: #a2bbd1;
+  --ink: #e7f3ff;
+  --accent: #82adff;
+  --sun: #82adff;
+  --edge: #324e6a;
+  --wash: color-mix(in srgb, #82adff 13%, #101d30);
+  --page-glow: #82adff29;
+  --art-caption: #e7f3ff;
+}
+[data-palette="croft"] {
+  --paper: #f6f0e1;
+  --panel: #e8dfc9;
+  --muted: #746650;
+  --ink: #392e28;
+  --accent: #843847;
+  --sun: #843847;
+  --edge: #cfc1a6;
+  --wash: color-mix(in srgb, #843847 13%, #f6f0e1);
+  --page-glow: #84384729;
+  --art-caption: #392e28;
+}
+:root[data-theme="dark"][data-palette="croft"],
+[data-theme="dark"] .palette-swatches[data-palette="croft"] {
+  --paper: #221c19;
+  --panel: #352a24;
+  --muted: #bfa995;
+  --ink: #f3e6cf;
+  --accent: #e19aa3;
+  --sun: #e19aa3;
+  --edge: #59483d;
+  --wash: color-mix(in srgb, #e19aa3 13%, #221c19);
+  --page-glow: #e19aa329;
+  --art-caption: #f3e6cf;
+}
+[data-palette="bishop"] {
+  --paper: #f0f3f6;
+  --panel: #dde3ea;
+  --muted: #656d7d;
+  --ink: #303747;
+  --accent: #a65648;
+  --sun: #a65648;
+  --edge: #c4cdd7;
+  --wash: color-mix(in srgb, #a65648 13%, #f0f3f6);
+  --page-glow: #a6564829;
+  --art-caption: #f0f3f6;
+}
+:root[data-theme="dark"][data-palette="bishop"],
+[data-theme="dark"] .palette-swatches[data-palette="bishop"] {
+  --roof-front: #111722;
+  --roof-back: #485268;
+  --paper: #171d29;
+  --panel: #272f40;
+  --muted: #adb8cc;
+  --ink: #e9e9e2;
+  --accent: #f2b76a;
+  --sun: #f2b76a;
+  --edge: #414b5d;
+  --wash: color-mix(in srgb, #f2b76a 13%, #171d29);
+  --page-glow: #f2b76a29;
+  --art-caption: #e9e9e2;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -240,6 +322,7 @@ small {
   overflow: hidden;
   isolation: isolate;
 }
+.illustrated-landscape,
 canvas {
   width: 100%;
   height: 100%;
@@ -1456,17 +1539,59 @@ label .dropdown-trigger {
 .workspace-status .actions {
   margin-bottom: 0;
 }
+.dock-icon-settings,
 .palette-picker {
   margin: 14px 0 0;
   padding: 0;
   border: 0;
 }
+.dock-icon-settings legend,
 .palette-picker legend {
   margin-bottom: 8px;
   padding: 0;
   color: var(--muted);
   font-size: 13px;
   font-weight: 600;
+}
+.dock-icon-settings label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: fit-content;
+  margin: 6px 0;
+  cursor: pointer;
+}
+.dock-icon-settings input[role="switch"] {
+  appearance: none;
+  flex: none;
+  width: 32px;
+  height: 18px;
+  padding: 2px;
+  margin: 0;
+  border: 1px solid var(--muted);
+  border-radius: 12px;
+  background: var(--panel);
+  cursor: inherit;
+}
+.dock-icon-settings input::before {
+  content: "";
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.dock-icon-settings input:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.dock-icon-settings input:checked::before {
+  transform: translateX(14px);
+  background: var(--paper);
+}
+.dock-icon-settings label:has(:disabled) {
+  opacity: 0.55;
+  cursor: default;
 }
 .palette-options, .palette-options label, .palette-swatches {
   display: flex;
