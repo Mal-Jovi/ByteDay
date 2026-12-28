@@ -112,6 +112,8 @@
 }
 
 [data-palette="arctic"] {
+  --polar-glow: #5ab8b5;
+  --polar-shore: #586e83;
   --paper: #f3f8fc;
   --panel: #dceaf4;
   --muted: #526b84;
@@ -125,6 +127,8 @@
 }
 :root[data-theme="dark"][data-palette="arctic"],
 [data-theme="dark"] .palette-swatches[data-palette="arctic"] {
+  --polar-glow: #84e6cc;
+  --polar-shore: #101827;
   --paper: #101d30;
   --panel: #1b3049;
   --muted: #a2bbd1;

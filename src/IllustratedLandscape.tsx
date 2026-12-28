@@ -1,56 +1,63 @@
+import { useId } from "react";
 type Scene = "arctic" | "croft" | "bishop";
-function Icefield() {
-  const snowline =
-    "M292 132 324 124 351 122 365 116 391 117 412 111 440 113 469 104 494 106 520 96 544 97 562 89 591 94 610 88 642 94 659 90 697 97 724 96 755 105 786 103 813 111 846 110 877 117 900 115";
+function PolarSky() {
+  const sky = useId();
+  const veil = useId();
+  const ribbon =
+    "M-50 146C118 138 139 75 285 93S454 164 555 106 652 61 723 76 842 104 955 44";
   return (
     <>
-      <circle cx="250" cy="98" r="12" fill="var(--edge)" />
+      <defs>
+        <linearGradient
+          id={sky}
+          x2="0"
+          y2="1"
+          gradientUnits="objectBoundingBox"
+        >
+          <stop stopColor="var(--panel)" />
+          <stop offset="1" stopColor="var(--paper)" />
+        </linearGradient>
+        <linearGradient id={veil} x1="0" x2="1" y1=".35" y2=".68">
+          <stop stopColor="var(--sun)" stopOpacity=".1" />
+          <stop offset=".28" stopColor="var(--polar-glow)" />
+          <stop offset=".52" stopColor="var(--sun)" stopOpacity=".4" />
+          <stop offset=".72" stopColor="var(--polar-glow)" />
+          <stop offset="1" stopColor="var(--sun)" stopOpacity=".15" />
+        </linearGradient>
+      </defs>
+      <rect width="900" height="240" fill={`url(#${sky})`} />
+      {Array.from({ length: 28 }, (_, i) => (
+        <path
+          key={i}
+          d={ribbon}
+          transform={`translate(${i * 0.74} ${-i * 1.03})`}
+          fill="none"
+          stroke={`url(#${veil})`}
+          strokeWidth="2"
+          opacity={0.65 * (1 - i / 28) ** 2}
+        />
+      ))}
       <path
-        d="M0 123Q63 116 94 119T152 116Q185 111 213 116T267 115Q300 110 335 116L392 126H0Z"
+        d="M0 152Q80 144 128 148T252 147 384 149 493 145 630 147 755 144 900 142V240H0Z"
         fill="var(--edge)"
       />
       <path
-        d="M0 128Q77 119 137 124T266 123T400 127L900 119V240H0Z"
-        fill="var(--panel)"
+        d="M0 125 53 131 88 130 116 136 166 140 194 147 260 151 310 155 380 157 0 166Z"
+        fill="var(--polar-shore)"
       />
       <path
-        d={
-          snowline +
-          " V139L805 140 726 137 656 141 574 139 504 143 432 141 365 144 292 139Z"
-        }
-        fill="var(--edge)"
+        d="m900 117-63 7-38 9-42 3-37 10-57 6-71 5 119 1 189-7z"
+        fill="var(--polar-shore)"
       />
       <path
-        d={
-          snowline +
-          " L855 118 809 115 773 113 744 111 703 105 665 104 632 100 590 103 564 99 528 106 496 111 468 110 436 119 399 120 359 127Z"
-        }
+        d="m0 170 224-11 81 1-198 9zm450-9 161-4-57 4-79 2zm246 9 204-13v4z"
         fill="var(--paper)"
-        stroke="var(--muted)"
-        strokeWidth=".65"
+        opacity=".75"
       />
-      <g fill="var(--muted)" opacity=".48">
-        <path d="m364 125 13-2-4 9-1 10-11 1zM435 119l12-4-7 13-2 13-9 1zM526 107l16-4-6 13-1 23-17 2 6-17zM607 102l11-2-6 19 1 20-12 1 4-20zM693 105l14 1-8 13-1 19-14 1 6-18zM807 115l9-2-6 14 2 12-10 1z" />
-      </g>
       <path
-        d="m563 99 12-3 17-2-16 5-8 3-6 18-2 19-5 1 3-22z"
-        fill="var(--accent)"
-      />
-      <g stroke="var(--muted)" opacity=".55" strokeWidth=".8" fill="none">
-        <path d="m400 121-4 12 1 7m80-29-5 16-1 11m111-34-4 15 1 15m61-31-3 17 2 14m120-23-5 17 1 8m96-18-4 13" />
-      </g>
-      <path
-        d="m300 142 64 4 71-3 74 2 72-4 96 2 51-3 98 3 74-2v3l-93 3-87-3-57 4-83-4-79 5-68-3-79 3z"
-        fill="var(--edge)"
-        opacity=".8"
-      />
-      <g fill="var(--paper)" stroke="var(--edge)" strokeWidth=".8">
-        <path d="m92 147 22-5 16 1 12 4-29 2zm155 10 30-5 32 3 10 3-49 2zm399 4 24-5 29 2 8 3-36 2z" />
-      </g>
-      <path
-        d="m539 145 29-2 24 1-35 2zm-22 7 22-1 17 1-30 1z"
-        fill="var(--accent)"
-        opacity=".55"
+        d="m337 156 71-2 42 1-87 2zm-9 6 94-3 25 1-93 3z"
+        fill="var(--polar-glow)"
+        opacity=".6"
       />
     </>
   );
@@ -125,7 +132,7 @@ export function IllustratedLandscape({ scene }: { scene: Scene }) {
     >
       <rect width="900" height="240" fill="var(--paper)" />
       {scene === "arctic" ? (
-        <Icefield />
+        <PolarSky />
       ) : scene === "croft" ? (
         <Survey />
       ) : (
