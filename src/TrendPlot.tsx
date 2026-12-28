@@ -24,8 +24,8 @@ const months = [
 
 export function yearColor(current: number, year: number) {
   const age = current - year;
-  if (!age) return "var(--accent)";
-  if (age === 1) return "var(--muted)";
+  if (!age) return "var(--chart-current)";
+  if (age === 1) return "var(--chart-previous)";
   return `light-dark(hsl(${age * 137.5 + 115} 56% 37%), hsl(${age * 137.5 + 115} 65% 70%))`;
 }
 

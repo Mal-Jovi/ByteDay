@@ -1916,6 +1916,11 @@ label .dropdown-trigger {
   pointer-events: none;
 }
 .calendar-pill {
+  --remaining-day: color-mix(in srgb, var(--edge) 80%, var(--muted));
+  --remaining-edge: light-dark(
+    color-mix(in srgb, var(--muted) 86%, var(--panel)),
+    color-mix(in srgb, var(--muted) 68%, var(--panel))
+  );
   position: absolute;
   bottom: 9px;
   left: 50%;
@@ -2147,6 +2152,12 @@ label .dropdown-trigger {
 .calendar-blocks .elapsed {
   background: var(--sun);
 }
+.weekday-squares span:not(.elapsed),
+.year-days i:not(.elapsed),
+.calendar-meter:is(:first-child, :last-child) .calendar-blocks i:not(.elapsed) {
+  background: var(--remaining-day);
+  box-shadow: inset 0 0 0 1px var(--remaining-edge);
+}
 @media (max-width: 740px) {
   .calendar-dock {
     position: fixed;
@@ -2180,7 +2191,12 @@ label .dropdown-trigger {
   white-space: nowrap;
 }
 .routine-trend {
+  --chart-current: var(--accent);
+  --chart-previous: light-dark(#bbc2cc, #9da6b2);
   padding-bottom: 44px;
+}
+[data-palette="evergreen"] .routine-trend {
+  --chart-current: light-dark(#70b99a, #8bcaae);
 }
 .routine-trend .line {
   margin-top: 20px;
