@@ -5,6 +5,7 @@ export { BookOpen } from "@phosphor-icons/react/dist/csr/BookOpen";
 export { CaretLeft } from "@phosphor-icons/react/dist/csr/CaretLeft";
 export { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
 export { ChartBar } from "@phosphor-icons/react/dist/csr/ChartBar";
+export { ChartLine } from "@phosphor-icons/react/dist/csr/ChartLine";
 export { Check } from "@phosphor-icons/react/dist/csr/Check";
 export { CheckSquare } from "@phosphor-icons/react/dist/csr/CheckSquare";
 export { Cloud } from "@phosphor-icons/react/dist/csr/Cloud";

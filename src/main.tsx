@@ -9,6 +9,7 @@ import {
   CheckSquare,
   BookOpen,
   ChartBar,
+  ChartLine,
   GearSix,
   Moon,
   Sun,
@@ -25,6 +26,7 @@ import { Brand, Welcome, Settings } from "./Workspace";
 import { Today, Goals, Plan, Journal, Route, Go } from "./Planner";
 import { Chart } from "./Chart";
 import { Progress } from "./Progress";
+import { Stats } from "./Stats";
 import { Editor } from "./Editor";
 import "@fontsource-variable/dm-sans";
 import "./style.css";
@@ -35,6 +37,7 @@ const pages = {
   Goals: Target,
   "Goal Grid": GridNine,
   Progress: ChartBar,
+  Stats: ChartLine,
   Settings: GearSix,
 };
 function App() {
@@ -129,6 +132,8 @@ function App() {
                     <Plan />
                   ) : page === "Progress" ? (
                     <Progress go={go} />
+                  ) : page === "Stats" ? (
+                    <Stats go={go} />
                   ) : page === "Journal" ? (
                     <Journal />
                   ) : (

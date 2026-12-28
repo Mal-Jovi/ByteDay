@@ -1,0 +1,131 @@
+import { expect, it } from "vitest";
+import { checked, fresh, type Row } from "./model";
+import { history } from "./history";
+import { pointChange, rate, routineStats } from "./routineStats";
+
+function mark(routine: Row, day: string) {
+  const row = checked(routine, day);
+  row.fields.done = "yes";
+  return row;
+}
+
+it("uses the same 12 trailing weeks and eligibility as Progress", () => {
+  const routine = fresh("routine", { start: "2026-03-01" });
+  const other = fresh("routine", { start: "2025-01-01" });
+  const rows = [
+    routine,
+    other,
+    mark(other, "2026-03-11"),
+    mark(routine, "2026-02-28"),
+    mark(routine, "2026-03-01"),
+    mark(routine, "2026-03-08"),
+    mark(routine, "2026-03-14"),
+    mark(routine, "2026-03-15"),
+    { ...mark(routine, "2026-03-09"), deleted: true },
+    { ...mark(routine, "2026-03-10"), conflicts: ["done"] },
+    { ...mark(routine, "2026-03-12"), deleted: true, conflicts: ["deletion"] },
+    checked(routine, "2026-03-13"),
+  ];
+  const today = "2026-03-14";
+  const { weeks, current } = routineStats(rows, routine, today);
+  const progress = history(rows, today, 12, 0).logs[0].results;
+  expect(weeks).toHaveLength(12);
+  weeks.forEach(({ hits, possible }, i) => {
+    expect(progress[i]).toMatchObject({ hits, possible });
+  });
+  expect(current.summary).toMatchObject({ hits: 3, possible: 12 });
+  expect(weeks[11]).toEqual({
+    first: "2026-03-08",
+    last: today,
+    hits: 2,
+    possible: 5,
+  });
+  expect(pointChange(weeks[11], weeks[10])).toBe(25.7);
+  expect(pointChange(weeks[10], weeks[11])).toBe(-25.7);
+  expect(pointChange(weeks[10], weeks[9])).toBeNull();
+});
+
+it("weights the daily rate by eligible days and includes empty and partial months", () => {
+  const routine = fresh("routine", { start: "2026-01-30" });
+  const rows = [
+    routine,
+    mark(routine, "2026-01-30"),
+    mark(routine, "2026-03-02"),
+  ];
+  const { current, previous, monthlyAverage, previousMonth } = routineStats(
+    rows,
+    routine,
+    "2026-03-02",
+  );
+  expect(rate(current.summary)).toBe(6.25);
+  expect(monthlyAverage).toBe(2 / 3);
+  expect(previousMonth).toEqual({
+    first: "2026-02-01",
+    last: "2026-02-02",
+    hits: 0,
+    possible: 2,
+  });
+  expect(pointChange(current.months[2], previousMonth)).toBe(50);
+  expect(previous).toBeNull();
+});
+
+it("distinguishes a zero completion rate from a period before tracking", () => {
+  const routine = fresh("routine", { start: "2026-03-31" });
+  const { current, previousMonth, monthlyAverage } = routineStats(
+    [routine],
+    routine,
+    "2026-03-31",
+  );
+  expect(previousMonth.last).toBe("2026-02-28");
+  expect(rate(previousMonth)).toBeNull();
+  expect(rate(current.summary)).toBe(0);
+  expect(monthlyAverage).toBe(0);
+  const upcoming = routineStats([routine], routine, "2026-03-30");
+  expect(upcoming.monthlyAverage).toBeNull();
+  expect(rate(upcoming.current.summary)).toBeNull();
+});
+
+it("compares January with December and waits for more than a year of tracking", () => {
+  const r = fresh("routine", { start: "2025-01-03" });
+  const rows = [
+    r,
+    mark(r, "2025-01-03"),
+    mark(r, "2025-01-05"),
+    mark(r, "2025-12-04"),
+  ];
+  expect(routineStats(rows, r, "2026-01-03").previous).toBeNull();
+  const { current, previous, previousMonth } = routineStats(
+    rows,
+    r,
+    "2026-01-04",
+  );
+  expect(previousMonth).toEqual({
+    first: "2025-12-01",
+    last: "2025-12-04",
+    hits: 1,
+    possible: 4,
+  });
+  expect(previous?.summary).toEqual({
+    first: "2025-01-01",
+    last: "2025-01-04",
+    hits: 1,
+    possible: 2,
+  });
+  expect(pointChange(current.summary, previous!.summary)).toBe(-50);
+});
+
+it("stops at February 28 in a non-leap year and counts leap days in completed months", () => {
+  const r = fresh("routine", { start: "2020-01-01" });
+  const rows = [r, mark(r, "2024-02-29"), mark(r, "2023-03-01")];
+  const { current, previous } = routineStats(rows, r, "2024-02-29");
+  expect(current.summary).toMatchObject({ possible: 60, hits: 1 });
+  expect(previous?.summary).toMatchObject({
+    last: "2023-02-28",
+    possible: 59,
+    hits: 0,
+  });
+  expect(routineStats(rows, r, "2025-03-01").previous?.summary).toMatchObject({
+    possible: 61,
+    hits: 1,
+  });
+});

@@ -98,6 +98,7 @@ test("accessible launch, navigation and settings in both themes", async ({
     "Daily Plan",
     "Journal",
     "Progress",
+    "Stats",
     "Settings",
   ]) {
     await nav.getByRole("button", { name, exact: true }).click();
@@ -584,4 +585,96 @@ test("switching goal grids preserves the Windows frame and scroll position", asy
   await second.click();
   await expect(trigger).toHaveText("Second grid");
   expect(await position()).toEqual(before);
+});
+
+test("Stats compares like periods, switches routines and exposes chart values by keyboard", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(2026, 2, 7, 12));
+  await page.addInitScript(() => {
+    const row = {
+      created: 1,
+      conflicts: [],
+      deleted: false,
+      versions: [],
+      heads: [],
+    };
+    const rows = [
+      {
+        ...row,
+        id: "walk",
+        kind: "routine",
+        fields: { title: "Evening walk", start: "2024-11-01" },
+      },
+      {
+        ...row,
+        id: "read",
+        kind: "routine",
+        fields: { title: "Read", start: "2026-03-07" },
+      },
+      {
+        ...row,
+        id: "future",
+        kind: "routine",
+        fields: { title: "Stretch", start: "2026-04-01" },
+      },
+      ...[
+        "2025-03-02",
+        "2025-03-08",
+        "2026-02-01",
+        "2026-03-03",
+        "2026-03-07",
+      ].map((date) => ({
+        ...row,
+        id: date,
+        kind: "check",
+        fields: { routine: "walk", date, done: "yes" },
+      })),
+    ];
+    localStorage.setItem(
+      "byteday:preview",
+      JSON.stringify({ ready: true, rows }),
+    );
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Stats" }).press("Enter");
+  const summary = page.locator(".stats-summary dd");
+  await expect(summary).toHaveText(["3 of 66 days", "4.5%", "1.0 check-ins"]);
+  const change = (label: string) =>
+    page
+      .getByRole("row", { name: new RegExp(label) })
+      .getByRole("cell")
+      .last();
+  await expect(change("Last 7 days")).toHaveText("+28.6 pts");
+  await expect(change("Month to date")).toHaveText("+14.3 pts");
+  await expect(change("Year to date")).toHaveText("+3 pts");
+  const months = page.getByRole("radiogroup", { name: "Months this year" });
+  await expect(months.getByRole("radio")).toHaveCount(3);
+  const march = months.getByRole("radio", {
+    name: /Mar 1 .*2026.*2\/7.*2025.*1\/7/,
+  });
+  await expect(march).toBeChecked();
+  await march.press("ArrowLeft");
+  await expect(months.getByRole("radio", { name: /^Feb/ })).toBeChecked();
+  await expect(page.locator(".trend-reading")).toContainText("3.6% (1/28)");
+  await audit(page);
+  await page
+    .getByRole("radio", { name: "This year", exact: true })
+    .press("ArrowLeft");
+  const weeks = page.getByRole("radiogroup", { name: "Weeks ending" });
+  await expect(weeks.getByRole("radio")).toHaveCount(12);
+  await expect(weeks.getByRole("radio").last()).toBeChecked();
+  await page.getByRole("button", { name: "Switch theme" }).click();
+  await page.setViewportSize({ width: 840, height: 620 });
+  await audit(page);
+  const routine = page.getByRole("combobox", { name: "Routine" });
+  await routine.click();
+  await page.getByRole("option", { name: "Read" }).click();
+  await expect(summary).toHaveText(["0 of 1 days", "0.0%", "0.0 check-ins"]);
+  await expect(change("Year to date")).toHaveCount(0);
+  await expect(change("Last 7 days")).toHaveText("—");
+  await routine.click();
+  await page.getByRole("option", { name: "Stretch" }).click();
+  await expect(page.getByText(/Tracking starts on .*April 1/)).toBeVisible();
+  await expect(page.getByRole("table")).toHaveCount(0);
 });

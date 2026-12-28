@@ -31,6 +31,7 @@ export type Route =
   | "Daily Plan"
   | "Journal"
   | "Progress"
+  | "Stats"
   | "Settings";
 export type Go = (page: Route, goal?: string) => void;
 export function Add({
