@@ -15,3 +15,7 @@ The seven-day strip and year grid use a stronger fill and a one-pixel inset edge
 Chrome measurements across seven palettes in both appearances showed increased fill contrast in all 14 combinations. The minimum contrast ratio between the new edge and the panel was 3.17 to 1. Weekday text on the new fill measured at least 5.12 to 1. Chart swatches matched the bars in all 14 combinations.
 
 The frontend and macOS debug builds, 55 unit tests, 25 Playwright tests and three signing checks passed. Visual comparisons used sample data in Chrome. Native WebView colors were not separately inspected.
+
+## Evergreen refinement
+
+The green series now uses `#67c29b` in light mode and `#84d1af` in dark mode. Saturation increased by about eight percentage points at the same HSL lightness. The gray series is unchanged. Both Chrome previews were inspected and the calendar images matched the earlier captures byte for byte. The frontend build, 55 unit tests and macOS debug build passed.

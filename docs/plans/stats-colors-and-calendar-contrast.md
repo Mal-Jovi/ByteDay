@@ -11,3 +11,7 @@ Improve the visibility of remaining days in the seven-day strip and the yearly g
 ## Verification
 
 Compare before and after previews with partially filled dates, measure the calendar contrast in light and dark mode across palettes, and run the build and tests. Record results in the [handoff](stats-colors-and-calendar-contrast-handoff.md).
+
+## Evergreen refinement
+
+Raise the saturation of the green series slightly in both appearances while keeping its hue and lightness steady. Check the rendered swatches and keep the gray series and calendar unchanged.

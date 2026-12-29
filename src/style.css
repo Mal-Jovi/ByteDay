@@ -2196,7 +2196,7 @@ label .dropdown-trigger {
   padding-bottom: 44px;
 }
 [data-palette="evergreen"] .routine-trend {
-  --chart-current: light-dark(#70b99a, #8bcaae);
+  --chart-current: light-dark(#67c29b, #84d1af);
 }
 .routine-trend .line {
   margin-top: 20px;
