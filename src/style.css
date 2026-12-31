@@ -2534,6 +2534,10 @@ label .dropdown-trigger {
   .compact-period {
     display: none;
   }
+  .period-comparison td:nth-child(2) {
+    padding-inline: 4px;
+    text-align: center;
+  }
 }
 .period-comparison tr > :nth-child(2) {
   white-space: nowrap;

@@ -51,7 +51,9 @@ function Comparison({
   unit,
 }: ChartSeries & { unit: string }) {
   const change = previous && percentChange(current, previous);
-  const rising = change === "from-zero" || (change !== null && change > 0);
+  // Relative growth is undefined at zero. Display the achieved rate instead.
+  const value = change === "from-zero" ? rate(current) : change;
+  const rising = value !== null && value > 0;
   const Arrow = rising ? ArrowUp : ArrowDown;
   return (
     <tr>
@@ -60,14 +62,14 @@ function Comparison({
         {year}
       </th>
       <td>
-        {change === null ? (
+        {value === null ? (
           "—"
-        ) : change === 0 ? (
+        ) : value === 0 ? (
           "No change"
         ) : (
           <span className="stats-delta" data-direction={rising ? "up" : "down"}>
             <Arrow aria-hidden="true" weight="bold" />
-            {change === "from-zero" ? "From 0%" : percent.format(change) + "%"}
+            {percent.format(value)}%
           </span>
         )}
       </td>
@@ -85,6 +87,10 @@ export function TrendComparison({
   series: ChartSeries[];
 }) {
   const unit = range.toLowerCase();
+  const hasZeroBaseline = series.some(
+    ({ current, previous }) =>
+      previous && rate(previous) === 0 && current.hits > 0,
+  );
   return (
     <>
       <div className="stats-scroll">
@@ -95,7 +101,7 @@ export function TrendComparison({
           <thead>
             <tr>
               <th scope="col">Comparison</th>
-              <th scope="col">Change</th>
+              <th scope="col" aria-label="Change" />
               <th scope="col">Selected {unit}</th>
               <th scope="col">Previous {unit}</th>
             </tr>
@@ -110,9 +116,11 @@ export function TrendComparison({
       <p className="helper-text">
         {range === "Year" && series.some((row) => !row.previous)
           ? "Yearly changes appear after more than a year of tracking."
-          : "Changes are relative to the previous " +
-            unit +
-            "’s completion rate."}
+          : hasZeroBaseline
+            ? "When the previous rate is zero, the arrow shows the selected period’s completion rate."
+            : "Changes are relative to the previous " +
+              unit +
+              "’s completion rate."}
       </p>
     </>
   );

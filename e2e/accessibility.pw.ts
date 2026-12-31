@@ -643,7 +643,7 @@ test("Stats compares like periods, switches routines and exposes chart values by
   const headers = (unit: string) =>
     expect(page.getByRole("columnheader")).toHaveText([
       "Comparison",
-      "Change",
+      "",
       "Selected " + unit,
       "Previous " + unit,
     ]);
@@ -654,7 +654,17 @@ test("Stats compares like periods, switches routines and exposes chart values by
       .getByRole("cell");
   const change = values("2026").first();
   await headers("year");
+  await expect(page.getByRole("columnheader").nth(1)).toHaveAccessibleName(
+    "Change",
+  );
   await expect(change).toHaveText("+200%");
+  const cell = (await change.boundingBox())!;
+  const delta = (await change.locator(".stats-delta").boundingBox())!;
+  const selected = (await values("2026").nth(1).boundingBox())!;
+  const gap = selected.x - delta.x - delta.width;
+  expect(Math.abs(gap - (selected.x - cell.x - delta.width) / 2)).toBeLessThan(
+    1,
+  );
   await expect(values("2025").first()).toHaveText("—");
   const months = page.getByRole("radiogroup", { name: "Year chart" });
   await expect(months.getByRole("radio")).toHaveCount(3);
@@ -693,7 +703,7 @@ test("Stats compares like periods, switches routines and exposes chart values by
   await headers("quarter");
   await expect(values("2026").nth(1)).toContainText("Jan 1 – Mar 7, 2026");
   await expect(values("2026").last()).toContainText("Oct 1 – Dec 7, 2025");
-  await expect(change).toHaveText("From 0%");
+  await expect(change).toHaveText("+4.5%");
   await mode("Quarter").press("ArrowLeft");
   await expect(chart("Month")).toHaveCount(7);
   await headers("month");
@@ -711,7 +721,8 @@ test("Stats compares like periods, switches routines and exposes chart values by
   await expect(chart("Week").last()).toBeChecked();
   await expect(page.locator(".trend-stage [inert]")).toHaveCount(0);
   await headers("week");
-  await expect(change).toHaveText("From 0%");
+  await expect(change).toHaveText("+28.6%");
+  await expect(change.locator('[data-direction="up"] svg')).toBeVisible();
   await expect(values("2026").last()).toContainText("Feb 22 – Feb 28, 2026");
   await page.getByRole("button", { name: "Previous week" }).click();
   await expect(values("2026").nth(1)).toContainText("Feb 22 – Feb 28, 2026");
