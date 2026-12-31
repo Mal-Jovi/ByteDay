@@ -61,95 +61,87 @@ export function routineStats(rows: Row[], routine: Row, today: string) {
     return period(new Date(y, m, 1, 12), Math.min(through, length));
   }
 
-  function yearToDate(y: number, lastMonth: number, through: number) {
-    const months = Array.from({ length: lastMonth + 1 }, (_, m) =>
-      calendarMonth(y, m, m === lastMonth ? through : 31),
-    );
-    const summary = {
-      ...total(months),
-      first: months[0].first,
-      last: months[lastMonth].last,
-    };
-    return { months, summary };
+  function aggregate(parts: Period[]): Period {
+    return { ...total(parts), first: parts[0].first, last: parts.at(-1)!.last };
   }
 
-  // Each year has an eligible day for every date since the routine began,
-  // even when no check-ins were completed during that year.
+  function months(y: number, first: number, last: number, through: number) {
+    return Array.from({ length: last - first + 1 }, (_, i) =>
+      calendarMonth(y, first + i, first + i === last ? through : 31),
+    );
+  }
+
   const years = Array.from(
     { length: year - Number(start.slice(0, 4)) + 1 },
     (_, i) => year - i,
   );
-
-  // Compare matching dates while this year is visible. Hiding it opens
-  // the full historical years, including dates later in the calendar.
-  function trend(range: TrendRange, selected: number[], back: number) {
-    const toDate = selected.includes(year);
-    const lastMonth = toDate ? month : 11;
-    const through = toDate ? day : 31;
-    return selected.map((y) => {
-      const end = new Date(
-        y,
-        lastMonth,
-        Math.min(through, monthLength(y, lastMonth)),
-        12,
-      );
-      if (range === "Year") {
-        return { year: y, periods: yearToDate(y, lastMonth, through).months };
-      }
-      if (range === "Month") {
-        const m = lastMonth - back;
-        const days = back === 0 ? end.getDate() : monthLength(y, m);
-        return {
-          year: y,
-          periods: Array.from({ length: days }, (_, d) =>
-            period(new Date(y, m, d + 1, 12), 1),
-          ),
-        };
-      }
-      if (range === "Quarter") {
-        const firstMonth = lastMonth - (lastMonth % 3) - 3 * back;
-        const last = back === 0 ? end : new Date(y, firstMonth + 3, 0, 12);
-        let days = last.getDate();
-        for (let m = firstMonth; m < last.getMonth(); m++)
-          days += monthLength(y, m);
-        const periods: Period[] = [];
-        for (let i = 0; i < days; i += 7)
-          periods.push(
-            period(new Date(y, firstMonth, i + 1, 12), Math.min(7, days - i)),
-          );
-        return { year: y, periods };
-      }
-      end.setDate(end.getDate() - back * 7);
-      const periods = Array.from({ length: 7 }, (_, i) =>
-        period(new Date(y, end.getMonth(), end.getDate() + i - 6, 12), 1),
-      );
-      return { year: y, periods };
-    });
-  }
-
-  // Use the same trailing seven-day windows as Progress, including today.
-  const weeks = Array.from({ length: 12 }, (_, i) =>
-    period(new Date(year, month, day - 83 + 7 * i, 12), 7),
-  );
-  const current = yearToDate(year, month, day);
+  const currentMonths = months(year, 0, month, day);
+  const summary = aggregate(currentMonths);
+  const trackedMonths = currentMonths.filter((m) => m.possible).length;
   const anniversary = date(
     0,
     new Date(year - 1, month, Math.min(day, monthLength(year - 1, month)), 12),
   );
-  const previous =
-    start < anniversary ? yearToDate(year - 1, month, day) : null;
-  const trackedMonths = current.months.filter((m) => m.possible).length;
+
+  // Build the chart and comparison from the same dates. Hiding the current
+  // year opens complete historical years. Paging back opens full periods.
+  function trend(range: TrendRange, selected: number[], back: number) {
+    const toDate = selected.includes(year);
+    const endMonth = toDate ? month : 11;
+    const cutoff = toDate ? day : 31;
+    return selected.map((y) => {
+      if (range === "Week") {
+        const end = Math.min(cutoff, monthLength(y, endMonth)) - back * 7;
+        const periods = Array.from({ length: 7 }, (_, i) =>
+          period(new Date(y, endMonth, end - 6 + i, 12), 1),
+        );
+        return {
+          year: y,
+          periods,
+          current: aggregate(periods),
+          previous: period(new Date(y, endMonth, end - 13, 12), 7),
+        };
+      }
+
+      // Calendar month offsets can be negative. Date rolls them into the
+      // previous year, so January and the first quarter need no special case.
+      const span = { Month: 1, Quarter: 3, Year: 12 }[range];
+      const first = endMonth - (endMonth % span) - back * span;
+      const last = back ? first + span - 1 : endMonth;
+      const through = back ? 31 : cutoff;
+      const prior = aggregate(months(y, first - span, last - span, through));
+      const previous = range === "Year" && start >= prior.last ? null : prior;
+
+      const periods: Period[] = [];
+      if (range === "Year") {
+        periods.push(
+          ...(y === year ? currentMonths : months(y, first, last, through)),
+        );
+      } else {
+        // Use calendar lengths rather than eligible counts to keep the bars
+        // aligned when tracking starts mid-period or a day has a conflict.
+        let days = Math.min(through, monthLength(y, last));
+        for (let m = first; m < last; m++) days += monthLength(y, m);
+        const step = range === "Quarter" ? 7 : 1;
+        for (let i = 0; i < days; i += step)
+          periods.push(
+            period(new Date(y, first, i + 1, 12), Math.min(step, days - i)),
+          );
+      }
+      return { year: y, periods, current: aggregate(periods), previous };
+    });
+  }
+
   return {
     routineId: routine.id,
     start,
     years,
     trend,
-    current,
-    previous,
-    weeks,
-    previousMonth: calendarMonth(year, month - 1, day),
-    monthlyAverage: trackedMonths ? current.summary.hits / trackedMonths : null,
+    summary,
+    hasPriorYear: start < anniversary,
+    monthlyAverage: trackedMonths ? summary.hits / trackedMonths : null,
   };
 }
 
 export type RoutineStats = ReturnType<typeof routineStats>;
+export type TrendSeries = ReturnType<RoutineStats["trend"]>[number];

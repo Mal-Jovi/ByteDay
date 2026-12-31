@@ -640,14 +640,22 @@ test("Stats compares like periods, switches routines and exposes chart values by
   await page.getByRole("button", { name: "Stats" }).press("Enter");
   const summary = page.locator(".stats-summary dd");
   await expect(summary).toHaveText(["3 of 66 days", "4.5%", "1.0 check-ins"]);
-  const change = (label: string) =>
+  const headers = (unit: string) =>
+    expect(page.getByRole("columnheader")).toHaveText([
+      "Comparison",
+      "Change",
+      "Selected " + unit,
+      "Previous " + unit,
+    ]);
+  const values = (year: string) =>
     page
-      .getByRole("row", { name: new RegExp(label) })
-      .getByRole("cell")
-      .last();
-  await expect(change("Last 7 days")).toHaveText("From 0%");
-  await expect(change("Month to date")).toHaveText("+100%");
-  await expect(change("Year to date")).toHaveText("+200%");
+      .getByRole("rowheader", { name: year, exact: true })
+      .locator("..")
+      .getByRole("cell");
+  const change = values("2026").first();
+  await headers("year");
+  await expect(change).toHaveText("+200%");
+  await expect(values("2025").first()).toHaveText("—");
   const months = page.getByRole("radiogroup", { name: "Year chart" });
   await expect(months.getByRole("radio")).toHaveCount(3);
   const march = months.getByRole("radio", {
@@ -658,9 +666,7 @@ test("Stats compares like periods, switches routines and exposes chart values by
   await expect(months.getByRole("radio", { name: /^Feb/ })).toBeChecked();
   await expect(page.locator(".trend-reading")).toContainText("3.6% (1/28)");
   await audit(page);
-  await expect(
-    change("Last 7 days").locator('[data-direction="up"] svg'),
-  ).toBeVisible();
+  await expect(change.locator('[data-direction="up"] svg')).toBeVisible();
   const year = (year: string) =>
     page.getByRole("button", { name: year, exact: true });
   await expect(year("2024")).toHaveAttribute("aria-pressed", "false");
@@ -672,6 +678,8 @@ test("Stats compares like periods, switches routines and exposes chart values by
   await expect(months.getByRole("radio")).toHaveCount(12);
   await year("2025").click();
   await expect(year("2024")).toBeDisabled();
+  await expect(page.getByRole("rowheader")).toHaveText(["2024"]);
+  await expect(values("2024").nth(1)).toContainText("Jan 1 – Dec 31, 2024");
   await expect(months.getByRole("radio").last()).toHaveAccessibleName(
     /^Dec 1 .*2024.*0\/31/,
   );
@@ -682,10 +690,18 @@ test("Stats compares like periods, switches routines and exposes chart values by
     page.getByRole("radiogroup", { name: range + " chart" }).getByRole("radio");
   await mode("Year").press("ArrowLeft");
   await expect(chart("Quarter")).toHaveCount(10);
+  await headers("quarter");
+  await expect(values("2026").nth(1)).toContainText("Jan 1 – Mar 7, 2026");
+  await expect(values("2026").last()).toContainText("Oct 1 – Dec 7, 2025");
+  await expect(change).toHaveText("From 0%");
   await mode("Quarter").press("ArrowLeft");
   await expect(chart("Month")).toHaveCount(7);
+  await headers("month");
+  await expect(change).toHaveText("+100%");
   await page.getByRole("button", { name: "Previous month" }).click();
   await expect(chart("Month")).toHaveCount(28);
+  await expect(values("2026").nth(1)).toContainText("Feb 1 – Feb 28, 2026");
+  await expect(values("2026").last()).toContainText("Jan 1 – Jan 31, 2026");
   await expect(chart("Month").first()).toHaveAccessibleName(
     /Feb 1, 2026.*1\/1/,
   );
@@ -694,7 +710,13 @@ test("Stats compares like periods, switches routines and exposes chart values by
   await expect(chart("Week")).toHaveCount(7);
   await expect(chart("Week").last()).toBeChecked();
   await expect(page.locator(".trend-stage [inert]")).toHaveCount(0);
-  await expect(change("Year to date")).toHaveText("+200%");
+  await headers("week");
+  await expect(change).toHaveText("From 0%");
+  await expect(values("2026").last()).toContainText("Feb 22 – Feb 28, 2026");
+  await page.getByRole("button", { name: "Previous week" }).click();
+  await expect(values("2026").nth(1)).toContainText("Feb 22 – Feb 28, 2026");
+  await expect(change).toHaveText("No change");
+  await expect(summary).toHaveText(["3 of 66 days", "4.5%", "1.0 check-ins"]);
   await page.getByRole("button", { name: "Switch theme" }).click();
   await page.setViewportSize({ width: 840, height: 620 });
   await audit(page);
@@ -702,9 +724,9 @@ test("Stats compares like periods, switches routines and exposes chart values by
   await routine.click();
   await page.getByRole("option", { name: "Read" }).click();
   await expect(summary).toHaveText(["0 of 1 days", "0.0%", "0.0 check-ins"]);
-  await expect(change("Year to date")).toHaveCount(0);
+  await expect(page.getByRole("rowheader")).toHaveText(["2026"]);
   await expect(year("2024")).toHaveCount(0);
-  await expect(change("Last 7 days")).toHaveText("—");
+  await expect(change).toHaveText("—");
   await routine.click();
   await page.getByRole("option", { name: "Stretch" }).click();
   await expect(page.getByText(/Tracking starts on .*April 1/)).toBeVisible();
@@ -751,9 +773,6 @@ test("Stats crossfades chart changes and settles after rapid switches", async ({
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Stats" }).click();
-  await expect(
-    page.locator('[data-direction="down"] svg').first(),
-  ).toBeVisible();
   const stage = page.locator(".trend-stage");
   const names = await stage.evaluate((el) => {
     const controls = document.querySelectorAll<HTMLInputElement>(
@@ -766,6 +785,9 @@ test("Stats crossfades chart changes and settles after rapid switches", async ({
       .sort();
   });
   expect(names).toEqual(["plot-in", "plot-out"]);
+  await expect(
+    page.locator('[data-direction="down"] svg').first(),
+  ).toBeVisible();
   await page.locator(".trend-years").evaluate((el) => {
     const year = el.querySelector("button")!;
     year.click();

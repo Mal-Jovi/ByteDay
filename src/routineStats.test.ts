@@ -27,13 +27,18 @@ it("uses the same 12 trailing weeks and eligibility as Progress", () => {
     checked(routine, "2026-03-13"),
   ];
   const today = "2026-03-14";
-  const { weeks, current } = routineStats(rows, routine, today);
+  const stats = routineStats(rows, routine, today);
+  const weeks = Array.from(
+    { length: 12 },
+    (_, i) => stats.trend("Week", [2026], 11 - i)[0].current,
+  );
+  expect(stats.trend("Week", [2026], 0)[0].previous).toEqual(weeks[10]);
   const progress = history(rows, today, 12, 0).logs[0].results;
   expect(weeks).toHaveLength(12);
   weeks.forEach(({ hits, possible }, i) => {
     expect(progress[i]).toMatchObject({ hits, possible });
   });
-  expect(current.summary).toMatchObject({ hits: 3, possible: 12 });
+  expect(stats.summary).toMatchObject({ hits: 3, possible: 12 });
   expect(weeks[11]).toEqual({
     first: "2026-03-08",
     last: today,
@@ -52,12 +57,13 @@ it("weights the daily rate by eligible days and includes empty and partial month
     mark(routine, "2026-01-30"),
     mark(routine, "2026-03-02"),
   ];
-  const { current, previous, monthlyAverage, previousMonth } = routineStats(
+  const { summary, hasPriorYear, monthlyAverage, trend } = routineStats(
     rows,
     routine,
     "2026-03-02",
   );
-  expect(rate(current.summary)).toBe(6.25);
+  const [{ current, previous: previousMonth }] = trend("Month", [2026], 0);
+  expect(rate(summary)).toBe(6.25);
   expect(monthlyAverage).toBe(2 / 3);
   expect(previousMonth).toEqual({
     first: "2026-02-01",
@@ -65,24 +71,25 @@ it("weights the daily rate by eligible days and includes empty and partial month
     hits: 0,
     possible: 2,
   });
-  expect(percentChange(current.months[2], previousMonth)).toBe("from-zero");
-  expect(previous).toBeNull();
+  expect(percentChange(current, previousMonth!)).toBe("from-zero");
+  expect(hasPriorYear).toBe(false);
 });
 
 it("distinguishes a zero completion rate from a period before tracking", () => {
   const routine = fresh("routine", { start: "2026-03-31" });
-  const { current, previousMonth, monthlyAverage } = routineStats(
+  const { summary, trend, monthlyAverage } = routineStats(
     [routine],
     routine,
     "2026-03-31",
   );
+  const previousMonth = trend("Month", [2026], 0)[0].previous!;
   expect(previousMonth.last).toBe("2026-02-28");
   expect(rate(previousMonth)).toBeNull();
-  expect(rate(current.summary)).toBe(0);
+  expect(rate(summary)).toBe(0);
   expect(monthlyAverage).toBe(0);
   const upcoming = routineStats([routine], routine, "2026-03-30");
   expect(upcoming.monthlyAverage).toBeNull();
-  expect(rate(upcoming.current.summary)).toBeNull();
+  expect(rate(upcoming.summary)).toBeNull();
 });
 
 it("compares January with December and waits for more than a year of tracking", () => {
@@ -93,38 +100,42 @@ it("compares January with December and waits for more than a year of tracking", 
     mark(r, "2025-01-05"),
     mark(r, "2025-12-04"),
   ];
-  expect(routineStats(rows, r, "2026-01-03").previous).toBeNull();
-  const { current, previous, previousMonth } = routineStats(
-    rows,
-    r,
-    "2026-01-04",
-  );
+  expect(routineStats(rows, r, "2026-01-03").hasPriorYear).toBe(false);
+  const { trend } = routineStats(rows, r, "2026-01-04");
+  const previousMonth = trend("Month", [2026], 0)[0].previous;
+  const [{ current, previous }] = trend("Year", [2026], 0);
   expect(previousMonth).toEqual({
     first: "2025-12-01",
     last: "2025-12-04",
     hits: 1,
     possible: 4,
   });
-  expect(previous?.summary).toEqual({
+  expect(previous).toEqual({
     first: "2025-01-01",
     last: "2025-01-04",
     hits: 1,
     possible: 2,
   });
-  expect(percentChange(current.summary, previous!.summary)).toBe(-100);
+  expect(percentChange(current, previous!)).toBe(-100);
 });
 
 it("stops at February 28 in a non-leap year and counts leap days in completed months", () => {
   const r = fresh("routine", { start: "2020-01-01" });
   const rows = [r, mark(r, "2024-02-29"), mark(r, "2023-03-01")];
-  const { current, previous } = routineStats(rows, r, "2024-02-29");
-  expect(current.summary).toMatchObject({ possible: 60, hits: 1 });
-  expect(previous?.summary).toMatchObject({
+  const [{ current, previous }] = routineStats(rows, r, "2024-02-29").trend(
+    "Year",
+    [2024],
+    0,
+  );
+  expect(current).toMatchObject({ possible: 60, hits: 1 });
+  expect(previous).toMatchObject({
     last: "2023-02-28",
     possible: 59,
     hits: 0,
   });
-  expect(routineStats(rows, r, "2025-03-01").previous?.summary).toMatchObject({
+  expect(
+    routineStats(rows, r, "2025-03-01").trend("Year", [2025], 0)[0].previous,
+  ).toMatchObject({
     possible: 61,
     hits: 1,
   });
@@ -141,8 +152,8 @@ it("offers every tracked year and opens full historical years when this year is 
   const stats = routineStats(rows, r, "2026-03-07");
   expect(stats.years).toEqual([2026, 2025, 2024, 2023]);
   const [current, prior] = stats.trend("Year", [2026, 2025], 0);
-  expect(current.periods).toEqual(stats.current.months);
-  expect(prior.periods).toEqual(stats.previous?.months);
+  expect(current.current).toEqual(stats.summary);
+  expect(prior.current).toEqual(current.previous);
   const [last, first] = stats.trend("Year", [2025, 2023], 0);
   expect(last.periods[11]).toMatchObject({ hits: 1, last: "2025-12-31" });
   expect(first.periods[8].possible).toBe(0);
@@ -201,4 +212,33 @@ it("compares rates relative to the previous rate and handles zero baselines", ()
   expect(percentChange(zero, zero)).toBe(0);
   expect(percentChange(before, { hits: 2, possible: 5 })).toBe(0);
   expect(percentChange({ hits: 0, possible: 0 }, before)).toBeNull();
+});
+
+it("matches previous calendar quarters across year boundaries, paging and short months", () => {
+  const r = fresh("routine", { start: "2021-01-01" });
+  const stats = routineStats(
+    [r, mark(r, "2025-11-30"), mark(r, "2025-12-01")],
+    r,
+    "2026-02-18",
+  );
+  const [q1] = stats.trend("Quarter", [2026], 0);
+  expect(q1.current).toMatchObject({ first: "2026-01-01", last: "2026-02-18" });
+  expect(q1.previous).toMatchObject({
+    first: "2025-10-01",
+    last: "2025-11-18",
+    hits: 0,
+  });
+  const [q4] = stats.trend("Quarter", [2025], 0);
+  expect(q4.current).toMatchObject({
+    first: "2025-10-01",
+    last: "2025-12-31",
+    hits: 2,
+  });
+  expect(q4.previous).toMatchObject({
+    first: "2025-07-01",
+    last: "2025-09-30",
+  });
+  expect(stats.trend("Quarter", [2025], 1)[0].current).toEqual(q4.previous);
+  const [q3] = routineStats([r], r, "2026-07-31").trend("Quarter", [2026], 0);
+  expect(q3.previous?.last).toBe("2026-04-30");
 });

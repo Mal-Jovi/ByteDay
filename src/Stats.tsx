@@ -1,79 +1,14 @@
 import { useMemo } from "react";
 import { Dropdown } from "./Dropdown";
 import { routineStart } from "./history";
-import { ArrowDown, ArrowUp, CaretRight } from "./icons";
+import { CaretRight } from "./icons";
 import { Add, type Go } from "./Planner";
-import {
-  periodLabel,
-  percentChange,
-  rate,
-  routineStats,
-  type Period,
-  type RoutineStats,
-} from "./routineStats";
+import { rate, routineStats, type RoutineStats } from "./routineStats";
 import { RoutineTrend } from "./RoutineTrend";
 import { format, useApp } from "./store";
 
-const percent = new Intl.NumberFormat("en-US", {
-  maximumFractionDigits: 1,
-  signDisplay: "exceptZero",
-});
-
-function PeriodCell({ period }: { period: Period }) {
-  const value = rate(period);
-  return (
-    <td>
-      {value === null ? (
-        "No data"
-      ) : (
-        <>
-          {value.toFixed(1)}%{" "}
-          <span>
-            ({period.hits}/{period.possible})
-          </span>
-        </>
-      )}
-      <small>{periodLabel(period)}</small>
-    </td>
-  );
-}
-
-function Comparison({
-  label,
-  current,
-  previous,
-}: {
-  label: string;
-  current: Period;
-  previous: Period;
-}) {
-  const change = percentChange(current, previous);
-  const rising = change === "from-zero" || (change !== null && change > 0);
-  const Arrow = rising ? ArrowUp : ArrowDown;
-  return (
-    <tr>
-      <th scope="row">{label}</th>
-      <PeriodCell period={current} />
-      <PeriodCell period={previous} />
-      <td>
-        {change === null ? (
-          "—"
-        ) : change === 0 ? (
-          "No change"
-        ) : (
-          <span className="stats-delta" data-direction={rising ? "up" : "down"}>
-            <Arrow aria-hidden="true" weight="bold" />
-            {change === "from-zero" ? "From 0%" : percent.format(change) + "%"}
-          </span>
-        )}
-      </td>
-    </tr>
-  );
-}
-
 function Report({ stats }: { stats: RoutineStats }) {
-  const { current, previous, weeks, previousMonth, monthlyAverage } = stats;
-  const { summary } = current;
+  const { summary, monthlyAverage } = stats;
   const daily = rate(summary);
   return (
     <>
@@ -97,44 +32,6 @@ function Report({ stats }: { stats: RoutineStats }) {
         </div>
       </dl>
       <RoutineTrend stats={stats} />
-      <div className="stats-scroll">
-        <table
-          className="stats-changes"
-          aria-label="Changes in routine consistency"
-        >
-          <thead>
-            <tr>
-              <th scope="col">Comparison</th>
-              <th scope="col">Current</th>
-              <th scope="col">Previous</th>
-              <th scope="col">Change</th>
-            </tr>
-          </thead>
-          <tbody>
-            <Comparison
-              label="Last 7 days"
-              current={weeks[11]}
-              previous={weeks[10]}
-            />
-            <Comparison
-              label="Month to date"
-              current={current.months.at(-1)!}
-              previous={previousMonth}
-            />
-            {previous && (
-              <Comparison
-                label="Year to date"
-                current={summary}
-                previous={previous.summary}
-              />
-            )}
-          </tbody>
-        </table>
-      </div>
-      <p className="helper-text">
-        Changes are relative to the previous completion rate. Averages include
-        partial months from the routine’s start date.
-      </p>
     </>
   );
 }
