@@ -77,7 +77,11 @@ export function List({
   goal?: string;
 }) {
   const { toggle, edit, today, find } = useApp();
-  const entries = items.map((row) => {
+  const ordered =
+    kind === "milestone" || kind === "step"
+      ? [...items].sort(byTargetDate)
+      : items;
+  const entries = ordered.map((row) => {
     const routine = kind === "routine";
     const item = routine ? find(checked(row, today)) : row;
     const review = row.conflicts.length > 0 || item.conflicts.length > 0;
@@ -340,6 +344,11 @@ export function Goals({ go, goal }: { go: Go; goal: string }) {
 }
 function byDate(a: Row, b: Row) {
   return (a.fields.date || "").localeCompare(b.fields.date || "");
+}
+function byTargetDate(a: Row, b: Row) {
+  if (!a.fields.date || !b.fields.date)
+    return Number(!a.fields.date) - Number(!b.fields.date);
+  return byDate(a, b);
 }
 function CompletedTasks({ items }: { items: Row[] }) {
   if (!items.length) return null;

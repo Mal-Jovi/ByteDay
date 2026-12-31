@@ -105,14 +105,7 @@ function PlanningTree({ g, goals, go }: { g: Row; goals: Row[]; go: Go }) {
     }
   }, [detail]);
   const selected = slotAt(active);
-  const steps = of("step")
-    .filter((r) => r.fields.goal === g.id)
-    .sort((a, b) => {
-      const first = a.fields.date;
-      const second = b.fields.date;
-      if (!first || !second) return Number(!first) - Number(!second);
-      return first.localeCompare(second);
-    });
+  const steps = of("step").filter((r) => r.fields.goal === g.id);
   function focus(index: number) {
     tree.current
       ?.querySelector<HTMLButtonElement>('[data-position="' + index + '"]')

@@ -9,3 +9,9 @@ The full Goal Grid lists all actions for the current goal in alphabetical area s
 ## Verification
 
 All 56 unit tests, 27 browser tests and three signing checks passed. Browser coverage includes the shortcut, editor labels, unnamed sections, date changes across years, completion counts and Area detail. Checked sample previews at 1210 and 840 pixels in light and dark mode. The production frontend and Mac debug builds succeeded. The running app was not restarted.
+
+## Other goals date order
+
+Other goals now sorts by target date on Goals, Goal Grid and Daily Plan. Dates run from earliest to latest, including across years. Entries with matching dates retain their existing order. Undated entries appear last. Changing a date updates the list immediately. The miniature grid previews above the list keep their original order.
+
+The frontend and Mac debug builds passed, along with 56 unit tests, 28 browser tests and three signing checks. Checked the built Goals page in Chrome using sample dates. The native app was not restarted.

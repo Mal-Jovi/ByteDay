@@ -11,3 +11,7 @@ Show the full goal’s actions below the grid, grouped by supporting area. Sort 
 ## Verification
 
 Check button position, labels, area ordering, date changes, completion and navigation. Run the local builds and tests. Record results in the [handoff](goal-actions-and-other-goals-handoff.md).
+
+## Other goals date order
+
+Use the same earliest-first target date order for Other goals on Goals, Goal Grid and Daily Plan. Put undated entries last, keep ties in their existing order and verify that editing a date reorders the list. Leave the grid previews and task ordering alone.

@@ -343,6 +343,59 @@ test("Goal previews keep editing separate and list goal actions by area and date
   await expect(page.locator(".summary")).toContainText("Other goals");
 });
 
+test("Other goals sort by target date across Goals, Goal Grid and Daily Plan", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.getByRole("button", { name: /Start on this device/ }).click();
+  await button("Goals").click();
+  await button("New goal").click();
+  const title = page.getByRole("textbox", { name: "Title" });
+  const date = page.getByLabel("Target date");
+  await title.fill("Training");
+  await button("Done").click();
+  await page.getByTitle("Open goal grid for Training").click();
+  for (const [name, target] of [
+    ["Choose a route", ""],
+    ["Race", "2027-01-10"],
+    ["Register", "2026-12-20"],
+    ["Buy shoes", "2026-12-20"],
+  ]) {
+    await button("Add other goal").click();
+    await title.fill(name);
+    if (target) await date.fill(target);
+    await button("Done").click();
+  }
+  const goals = page
+    .getByRole("heading", { name: "Other goals" })
+    .locator("../..")
+    .locator(".name");
+  await expect(goals).toHaveText([
+    "Register",
+    "Buy shoes",
+    "Race",
+    "Choose a route",
+  ]);
+  await button("Goals").click();
+  await expect(goals).toHaveText([
+    "Register",
+    "Buy shoes",
+    "Race",
+    "Choose a route",
+  ]);
+  await button("Choose a route").click();
+  await date.fill("2026-12-01");
+  await button("Done").click();
+  const reordered = ["Choose a route", "Register", "Buy shoes", "Race"];
+  await expect(goals).toHaveText(reordered);
+  await button("Daily Plan").click();
+  await expect(goals).toHaveText(reordered);
+  await button("Goal Grid").click();
+  await expect(goals).toHaveText(reordered);
+});
+
 test("weekly history excludes pre-start days and drills down from a longer period", async ({
   page,
 }) => {
