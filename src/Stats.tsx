@@ -1,79 +1,134 @@
 import { useMemo } from "react";
-import { Dropdown } from "./Dropdown";
 import { routineStart } from "./history";
 import { CaretRight } from "./icons";
 import { Add, type Go } from "./Planner";
+import { RoutinePicker } from "./RoutinePicker";
 import { rate, routineStats, type RoutineStats } from "./routineStats";
 import { RoutineTrend } from "./RoutineTrend";
 import { format, useApp } from "./store";
 
-function Report({ stats }: { stats: RoutineStats }) {
-  const { summary, monthlyAverage } = stats;
-  const daily = rate(summary);
-  return (
-    <>
+function Summary({
+  reports,
+  multi,
+}: {
+  reports: RoutineStats[];
+  multi: boolean;
+}) {
+  const labels = [
+    "Check-ins in " + reports[0].summary.first.slice(0, 4),
+    "Daily average",
+    "Monthly average",
+  ];
+  function values({ summary, monthlyAverage }: RoutineStats) {
+    const daily = rate(summary);
+    return [
+      <>
+        {summary.hits} <span>of {summary.possible} days</span>
+      </>,
+      daily === null ? "—" : daily.toFixed(1) + "%",
+      <>
+        {monthlyAverage === null ? "—" : monthlyAverage.toFixed(1)}{" "}
+        <span>check-ins</span>
+      </>,
+    ];
+  }
+  if (!multi)
+    return (
       <dl className="summary stats-summary">
-        <div>
-          <dt>Check-ins in {summary.first.slice(0, 4)}</dt>
-          <dd>
-            {summary.hits} <span>of {summary.possible} days</span>
-          </dd>
-        </div>
-        <div>
-          <dt>Daily average</dt>
-          <dd>{daily === null ? "—" : daily.toFixed(1) + "%"}</dd>
-        </div>
-        <div>
-          <dt>Monthly average</dt>
-          <dd>
-            {monthlyAverage === null ? "—" : monthlyAverage.toFixed(1)}{" "}
-            <span>check-ins</span>
-          </dd>
-        </div>
+        {values(reports[0]).map((value, i) => (
+          <div key={labels[i]}>
+            <dt>{labels[i]}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
       </dl>
-      <RoutineTrend stats={stats} />
-    </>
+    );
+  return (
+    <div className="stats-scroll stats-overview">
+      <table className="stats-changes" aria-label="Year-to-date averages">
+        <thead>
+          <tr>
+            <th scope="col">Routine</th>
+            {labels.map((label) => (
+              <th key={label} scope="col">
+                {label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {reports.map((report) => (
+            <tr key={report.routineId}>
+              <th scope="row">{report.title}</th>
+              {values(report).map((value, i) => (
+                <td key={labels[i]}>{value}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
-export function Stats({ go, selected }: { go: Go; selected: string }) {
-  const { data, today, of, issues } = useApp();
-  const routines = of("routine").filter((r) => !r.conflicts.length);
-  const routine = routines.find((r) => r.id === selected) ?? routines[0];
-  const stats = useMemo(
-    () => routine && routineStats(data.rows, routine, today),
-    [data.rows, routine, today],
-  );
+export function Stats({
+  go,
+  selected,
+  onSelect,
+}: {
+  go: Go;
+  selected: string[];
+  onSelect: (ids: string[]) => void;
+}) {
+  const { data, today, issues } = useApp();
+  const { routines, chosen, reports, future } = useMemo(() => {
+    const routines = data.rows.filter(
+      (r) => r.kind === "routine" && !r.deleted && !r.conflicts.length,
+    );
+    const byId = new Map(routines.map((r) => [r.id, r]));
+    const chosen = selected
+      .map((id) => byId.get(id))
+      .filter((r) => r !== undefined);
+    if (!chosen.length && routines.length) chosen.push(routines[0]);
+    const reports = chosen
+      .filter((r) => routineStart(r) <= today)
+      .map((r) => routineStats(data.rows, r, today));
+    const future = chosen.filter((r) => routineStart(r) > today);
+    return { routines, chosen, reports, future };
+  }, [data.rows, selected, today]);
+
   return (
     <div className="stats">
-      <div className="line">
-        <h1>Stats</h1>
-        {routine && (
-          <>
-            <small>Routine</small>
-            <Dropdown
-              label="Routine"
-              value={routine.id}
-              options={routines.map((r) => ({
-                value: r.id,
-                label: r.fields.title,
-              }))}
-              onChange={(id) => go("Stats", id)}
-            />
-          </>
-        )}
-      </div>
-      {!routine ? (
+      <h1>Stats</h1>
+      {!routines.length ? (
         <>
           <p>
             Add a routine to see your check-ins and how they change over time.
           </p>
           <Add kind="routine" />
         </>
-      ) : routineStart(routine) > today ? (
-        <p>Tracking starts on {format(routineStart(routine), true)}.</p>
       ) : (
-        <Report stats={stats} />
+        <>
+          {!!reports.length && (
+            <Summary reports={reports} multi={chosen.length > 1} />
+          )}
+          <RoutineTrend
+            reports={reports}
+            picker={
+              <RoutinePicker
+                routines={routines}
+                selected={chosen}
+                onSelect={onSelect}
+              />
+            }
+          />
+          {future.map((r) => (
+            <p key={r.id}>
+              {chosen.length > 1 && <strong>{r.fields.title} · </strong>}
+              Tracking starts on {format(routineStart(r), true)}.
+            </p>
+          ))}
+        </>
       )}
       {issues.some((r) => r.kind === "routine" || r.kind === "check") && (
         <button className="accent" onClick={() => go("Settings")}>

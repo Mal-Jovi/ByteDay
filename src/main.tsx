@@ -52,7 +52,7 @@ function App() {
   }, []);
   const [page, show] = useState<Route>("Today");
   const [goal, select] = useState("");
-  const [statsRoutine, selectRoutine] = useState("");
+  const [statsRoutines, selectRoutines] = useState<string[]>([]);
   const goalKey = planner.draftKey + ":selected-goal";
   useEffect(() => {
     if (loaded) select(localStorage.getItem(goalKey) || "");
@@ -62,7 +62,7 @@ function App() {
   const theme = () => choose(dark ? "light" : "dark");
   const go: Go = (route, id) => {
     show(route);
-    if (route === "Stats" && id) selectRoutine(id);
+    if (route === "Stats" && id) selectRoutines([id]);
     if (route === "Goal Grid" && id) {
       select(id);
       localStorage.setItem(goalKey, id);
@@ -135,7 +135,11 @@ function App() {
                   ) : page === "Progress" ? (
                     <Progress go={go} />
                   ) : page === "Stats" ? (
-                    <Stats go={go} selected={statsRoutine} />
+                    <Stats
+                      go={go}
+                      selected={statsRoutines}
+                      onSelect={selectRoutines}
+                    />
                   ) : page === "Journal" ? (
                     <Journal />
                   ) : (

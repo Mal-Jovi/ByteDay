@@ -5,8 +5,8 @@ import {
   rate,
   type Period,
   type TrendRange,
-  type TrendSeries,
 } from "./routineStats";
+import type { ChartSeries } from "./TrendPlot";
 
 const percent = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 1,
@@ -45,16 +45,20 @@ function PeriodCell({
 
 function Comparison({
   year,
+  title,
   current,
   previous,
   unit,
-}: TrendSeries & { unit: string }) {
+}: ChartSeries & { unit: string }) {
   const change = previous && percentChange(current, previous);
   const rising = change === "from-zero" || (change !== null && change > 0);
   const Arrow = rising ? ArrowUp : ArrowDown;
   return (
     <tr>
-      <th scope="row">{year}</th>
+      <th scope="row">
+        {title && <>{title} · </>}
+        {year}
+      </th>
       <td>
         {change === null ? (
           "—"
@@ -78,14 +82,14 @@ export function TrendComparison({
   series,
 }: {
   range: TrendRange;
-  series: TrendSeries[];
+  series: ChartSeries[];
 }) {
   const unit = range.toLowerCase();
   return (
     <>
       <div className="stats-scroll">
         <table
-          className="stats-changes"
+          className="stats-changes period-comparison"
           aria-label="Changes in routine consistency"
         >
           <thead>
@@ -98,7 +102,7 @@ export function TrendComparison({
           </thead>
           <tbody>
             {series.map((row) => (
-              <Comparison key={row.year} {...row} unit={unit} />
+              <Comparison key={row.id} {...row} unit={unit} />
             ))}
           </tbody>
         </table>

@@ -1,12 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { CaretLeft, CaretRight } from "./icons";
+import { CaretLeft, CaretRight, ChartLine, ChartBar } from "./icons";
 import {
   trendRanges,
   type RoutineStats,
   type TrendRange,
 } from "./routineStats";
 import { TrendComparison } from "./TrendComparison";
-import { TrendPlot, yearColor } from "./TrendPlot";
+import { TrendPlot, seriesStyle } from "./TrendPlot";
 
 // Keep the old plot for one transition only. Its radio group is inert and
 // separate from the live chart so keyboard focus stays with the controls.
@@ -39,105 +39,183 @@ function Crossfade({ view, children }: Frame) {
   );
 }
 
-export function RoutineTrend({ stats }: { stats: RoutineStats }) {
-  const { years, routineId, hasPriorYear } = stats;
+export function RoutineTrend({
+  reports,
+  picker,
+}: {
+  reports: RoutineStats[];
+  picker: ReactNode;
+}) {
   const [range, setRange] = useState<TrendRange>("Year");
-  const key = routineId + ":" + years[0] + ":" + stats.start;
-  const [filters, setFilters] = useState<{
-    key: string;
-    visible: number[];
-    back: number;
-  }>();
-  const { visible, back } =
-    filters?.key === key
-      ? filters
-      : {
-          visible: years.slice(0, hasPriorYear ? 2 : 1),
-          back: 0,
-        };
-  const series = stats.trend(range, visible, back);
-  const setBack = (back: number) => setFilters({ key, visible, back });
-  const first = series[0].periods[0].first;
-  const canGoBack = first > visible[0] + "-01-01" && first > stats.start;
-
+  const [lines, setLines] = useState(true);
+  const [filters, setFilters] = useState<{ visible: number[]; back: number }>();
+  const oldest = reports.reduce<RoutineStats | undefined>(
+    (first, report) => (!first || report.start < first.start ? report : first),
+    undefined,
+  );
+  const years = oldest?.years ?? [];
+  const multi = reports.length > 1;
+  const retained = filters?.visible.filter((y) => years.includes(y));
+  const visible = retained?.length
+    ? retained
+    : years.slice(0, oldest?.hasPriorYear ? 2 : 1);
+  const back = retained?.length && filters ? filters.back : 0;
+  const setBack = (back: number) => setFilters({ visible, back });
+  const series = reports.flatMap((report, index) =>
+    report
+      .trend(range, visible, back)
+      .filter((row) => report.years.includes(row.year))
+      .map((row) => ({
+        ...row,
+        id: report.routineId + ":" + row.year,
+        title: multi ? report.title : undefined,
+        ...seriesStyle(years[0], row.year, multi ? index : null, lines),
+      })),
+  );
+  const current = series.find((s) => s.year === visible[0])?.current;
+  const canGoBack =
+    oldest &&
+    current &&
+    current.first > visible[0] + "-01-01" &&
+    current.first > oldest.start;
+  // Drop years or pages that no longer exist after removing a routine.
+  if (
+    filters &&
+    oldest &&
+    (retained?.length !== filters.visible.length ||
+      (back && current && current.last < oldest.start))
+  ) {
+    setFilters({ visible, back: 0 });
+  }
   function toggle(year: number) {
     if (visible.length === 1 && visible.includes(year)) return;
     const next = years.filter((y) =>
       y === year ? !visible.includes(y) : visible.includes(y),
     );
-    setFilters({ key, visible: next, back: year === years[0] ? 0 : back });
+    setFilters({ visible: next, back: year === years[0] ? 0 : back });
   }
 
   return (
     <>
       <section aria-labelledby="consistency-title" className="routine-trend">
         <div className="line">
-          <h2 id="consistency-title">Consistency</h2>
-          <div className="trend-years" role="group" aria-label="Years on chart">
-            {years.map((year) => (
-              <button
-                key={year}
-                aria-pressed={visible.includes(year)}
-                aria-disabled={visible.length === 1 && visible.includes(year)}
-                onClick={() => toggle(year)}
-              >
-                <i
-                  style={{
-                    backgroundColor: visible.includes(year)
-                      ? yearColor(years[0], year)
-                      : undefined,
-                  }}
-                />
-                {year}
-              </button>
-            ))}
+          <div className="trend-heading">
+            <h2 id="consistency-title">Consistency</h2>
+            {picker}
           </div>
-          <div
-            className="appearances"
-            role="radiogroup"
-            aria-label="Trend period"
-          >
-            {trendRanges.map((label) => (
-              <label key={label}>
-                <input
-                  type="radio"
-                  name="trend-period"
-                  checked={range === label}
-                  onChange={() => {
-                    setRange(label);
-                    setBack(0);
-                  }}
-                />
-                <span>{label}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-        <div className="trend-body">
-          {range !== "Year" && (
-            <div className="trend-page">
-              <button
-                aria-label={"Previous " + range.toLowerCase()}
-                disabled={!canGoBack}
-                onClick={() => setBack(back + 1)}
+          {!!oldest && (
+            <>
+              <div
+                className="appearances chart-type"
+                role="radiogroup"
+                aria-label="Chart type"
               >
-                <CaretLeft />
-              </button>
-              <button
-                aria-label={"Next " + range.toLowerCase()}
-                disabled={!back}
-                onClick={() => setBack(back - 1)}
+                {(
+                  [
+                    ["Line", ChartLine],
+                    ["Bar", ChartBar],
+                  ] as const
+                ).map(([type, Icon]) => (
+                  <label key={type} title={type + " chart"}>
+                    <input
+                      type="radio"
+                      name="chart-type"
+                      aria-label={type + " chart"}
+                      checked={lines === (type === "Line")}
+                      onChange={() => setLines(type === "Line")}
+                    />
+                    <span>
+                      <Icon aria-hidden="true" />
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <div
+                className="appearances"
+                role="radiogroup"
+                aria-label="Trend period"
               >
-                <CaretRight />
-              </button>
-            </div>
+                {trendRanges.map((label) => (
+                  <label key={label}>
+                    <input
+                      type="radio"
+                      name="trend-period"
+                      checked={range === label}
+                      onChange={() => {
+                        setRange(label);
+                        setBack(0);
+                      }}
+                    />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </div>
+            </>
           )}
-          <Crossfade view={[routineId, range, back, ...visible].join(":")}>
-            <TrendPlot series={series} range={range} currentYear={years[0]} />
-          </Crossfade>
         </div>
+        {oldest && (
+          <>
+            <div
+              className="trend-years"
+              data-multi={multi}
+              role="group"
+              aria-label="Years on chart"
+            >
+              {years.map((year) => (
+                <button
+                  key={year}
+                  aria-pressed={visible.includes(year)}
+                  aria-disabled={visible.length === 1 && visible.includes(year)}
+                  onClick={() => toggle(year)}
+                >
+                  {!multi && (
+                    <i
+                      style={{
+                        backgroundColor: visible.includes(year)
+                          ? seriesStyle(years[0], year, null, lines).color
+                          : undefined,
+                      }}
+                    />
+                  )}
+                  {year}
+                </button>
+              ))}
+            </div>
+            <div className="trend-body">
+              {range !== "Year" && (
+                <div className="trend-page">
+                  <button
+                    aria-label={"Previous " + range.toLowerCase()}
+                    disabled={!canGoBack}
+                    onClick={() => setBack(back + 1)}
+                  >
+                    <CaretLeft />
+                  </button>
+                  <button
+                    aria-label={"Next " + range.toLowerCase()}
+                    disabled={!back}
+                    onClick={() => setBack(back - 1)}
+                  >
+                    <CaretRight />
+                  </button>
+                </div>
+              )}
+              <Crossfade
+                view={JSON.stringify([
+                  reports.map((r) => r.routineId),
+                  range,
+                  lines,
+                  back,
+                  visible,
+                ])}
+              >
+                <TrendPlot series={series} range={range} lines={lines} />
+              </Crossfade>
+            </div>
+          </>
+        )}
       </section>
-      <TrendComparison range={range} series={series} />
+      {!!series.length && <TrendComparison range={range} series={series} />}
     </>
   );
 }

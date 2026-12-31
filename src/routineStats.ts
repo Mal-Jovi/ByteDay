@@ -134,6 +134,7 @@ export function routineStats(rows: Row[], routine: Row, today: string) {
 
   return {
     routineId: routine.id,
+    title: routine.fields.title,
     start,
     years,
     trend,

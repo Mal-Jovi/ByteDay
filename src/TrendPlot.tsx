@@ -5,6 +5,7 @@ import {
   rate,
   type Period,
   type TrendRange,
+  type TrendSeries,
 } from "./routineStats";
 
 const months = [
@@ -22,7 +23,7 @@ const months = [
   "Dec",
 ];
 
-export function yearColor(current: number, year: number) {
+function yearColor(current: number, year: number) {
   const age = current - year;
   if (!age) return "var(--chart-current)";
   if (age === 1) return "var(--chart-previous)";
@@ -46,16 +47,66 @@ function Bar({ period, color }: { period?: Period; color: string }) {
   );
 }
 
-type Series = { year: number; periods: Period[] };
+export type ChartSeries = TrendSeries & {
+  id: string;
+  title?: string;
+  color: string;
+  dash?: string;
+};
+
+export function seriesStyle(
+  current: number,
+  year: number,
+  routine: number | null,
+  lines: boolean,
+) {
+  // Thin strokes need more contrast than filled bars in light mode.
+  const ink = (color: string) =>
+    lines
+      ? `light-dark(color-mix(in srgb, ${color} 76%, black), ${color})`
+      : color;
+  if (routine === null) return { color: ink(yearColor(current, year)) };
+  // Color identifies the routine. Lighter shades and dashes indicate older years.
+  const hue = (215 + (routine - 1) * 137.5) % 360;
+  const base =
+    routine === 0
+      ? "var(--chart-current)"
+      : `light-dark(hsl(calc(${hue} + var(--chart-offset, 0)) 68% 51%), hsl(calc(${hue} + var(--chart-offset, 0)) 82% 72%))`;
+  const age = current - year;
+  if (!age) return { color: ink(base) };
+  return {
+    color: ink(
+      `color-mix(in srgb, ${base} ${lines ? 80 : 65 / age}%, var(--chart-previous))`,
+    ),
+    dash: ["7 5", "2 5", "8 4 2 4"][(age - 1) % 3],
+  };
+}
+
+// Scale the coordinates with the plot while keeping strokes and dots in pixels.
+// Start a fresh segment after any gap in tracking.
+function linePath(periods: Period[], columns: number) {
+  let command = "M";
+  let path = "";
+  periods.forEach((period, i) => {
+    const value = rate(period);
+    if (value === null) {
+      command = "M";
+      return;
+    }
+    path += command + ((i + 0.5) * 100) / columns + " " + (100 - value);
+    command = "L";
+  });
+  return path;
+}
 
 export function TrendPlot({
   series,
   range,
-  currentYear,
+  lines,
 }: {
-  series: Series[];
+  series: ChartSeries[];
   range: TrendRange;
-  currentYear: number;
+  lines: boolean;
 }) {
   const group = useId();
   const [selected, select] = useState<number | null>(null);
@@ -89,11 +140,23 @@ export function TrendPlot({
 
   return (
     <>
-      <div className="trend-reading" data-range={range} aria-hidden="true">
+      <div
+        className="trend-reading"
+        data-multi={!!series[0].title}
+        data-range={range}
+        aria-hidden="true"
+      >
         <strong>{periodLabel(focus)}</strong>
-        {series.map(({ year, periods }) => (
-          <span key={year}>
-            <i style={{ backgroundColor: yearColor(currentYear, year) }} />
+        {series.map(({ id, year, title, periods, color, dash }) => (
+          <span key={id}>
+            {lines ? (
+              <svg width="22" height="8" className="trend-sample">
+                <path d="M2 4H20" stroke={color} strokeDasharray={dash} />
+              </svg>
+            ) : (
+              <i style={{ backgroundColor: color }} />
+            )}
+            {title && <b title={title}>{title}</b>}
             {dateLabel(year, periods[index])} · {reading(periods[index])}
           </span>
         ))}
@@ -115,6 +178,24 @@ export function TrendPlot({
             <span>{n}%</span>
           </div>
         ))}
+        {lines && (
+          <svg
+            className="trend-lines"
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            {series.map(({ id, periods, color, dash }) => (
+              <path
+                key={id}
+                d={linePath(periods, columns)}
+                vectorEffect="non-scaling-stroke"
+                stroke={color}
+                strokeDasharray={dash}
+              />
+            ))}
+          </svg>
+        )}
         {Array.from({ length: columns }, (_, i) => {
           if (!periods[i])
             return (
@@ -133,9 +214,10 @@ export function TrendPlot({
                 onMouseEnter={() => preview(i)}
                 onMouseLeave={() => preview(null)}
                 aria-label={series
-                  .map(({ year, periods }) => {
+                  .map(({ year, periods, title }) => {
                     const point = periods[i];
                     return (
+                      (title ? title + " · " : "") +
                       (point ? periodLabel(point) : year) +
                       " · " +
                       reading(point)
@@ -143,13 +225,22 @@ export function TrendPlot({
                   })
                   .join(", ")}
               />
-              {series.map(({ year, periods }) => (
-                <Bar
-                  key={year}
-                  period={periods[i]}
-                  color={yearColor(currentYear, year)}
-                />
-              ))}
+              {series.map(({ id, periods, color }) => {
+                const point = periods[i];
+                if (!lines)
+                  return <Bar key={id} period={point} color={color} />;
+                if (!point?.possible) return null;
+                return (
+                  <i
+                    key={id}
+                    className="trend-dot"
+                    style={{
+                      bottom: rate(point) + "%",
+                      backgroundColor: color,
+                    }}
+                  />
+                );
+              })}
               <small>{axis(i)}</small>
             </label>
           );

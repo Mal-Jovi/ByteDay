@@ -720,17 +720,130 @@ test("Stats compares like periods, switches routines and exposes chart values by
   await page.getByRole("button", { name: "Switch theme" }).click();
   await page.setViewportSize({ width: 840, height: 620 });
   await audit(page);
-  const routine = page.getByRole("combobox", { name: "Routine" });
-  await routine.click();
-  await page.getByRole("option", { name: "Read" }).click();
+  const routine = page.getByRole("button", { name: /^Routines,/ });
+  const choice = (name: string) =>
+    page.getByRole("checkbox", { name, exact: true });
+  await routine.press("Enter");
+  await expect(choice("Evening walk")).toBeDisabled();
+  await choice("Read").press("Space");
+  await expect(routine).toHaveText("2 routines");
+  await expect(page.locator(".trend-lines path")).toHaveCount(2);
+  await expect(chart("Week").last()).toHaveAccessibleName(
+    /Evening walk.*Read.*No data/,
+  );
+  await expect(
+    page
+      .getByRole("table", { name: "Year-to-date averages" })
+      .getByRole("rowheader"),
+  ).toHaveText(["Evening walk", "Read"]);
+  await audit(page);
+  await choice("Evening walk").click();
+  await choice("Read").press("Escape");
+  await expect(routine).toBeFocused();
+  await expect(routine).toHaveAttribute("aria-expanded", "false");
   await expect(summary).toHaveText(["0 of 1 days", "0.0%", "0.0 check-ins"]);
   await expect(page.getByRole("rowheader")).toHaveText(["2026"]);
   await expect(year("2024")).toHaveCount(0);
   await expect(change).toHaveText("—");
   await routine.click();
-  await page.getByRole("option", { name: "Stretch" }).click();
+  await choice("Stretch").click();
+  await choice("Read").click();
+  await routine.click();
   await expect(page.getByText(/Tracking starts on .*April 1/)).toBeVisible();
   await expect(page.getByRole("table")).toHaveCount(0);
+});
+
+test("Stats compares routines on shared dates and keeps missing days separate from zero", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(2026, 2, 7, 12));
+  await page.addInitScript(() => {
+    const row = {
+      created: 1,
+      conflicts: [],
+      deleted: false,
+      versions: [],
+      heads: [],
+    };
+    const rows = [
+      {
+        ...row,
+        id: "run",
+        kind: "routine",
+        fields: { title: "Run", start: "2024-01-01" },
+      },
+      {
+        ...row,
+        id: "read",
+        kind: "routine",
+        fields: { title: "Read", start: "2026-03-05" },
+      },
+      {
+        ...row,
+        id: "one",
+        kind: "check",
+        fields: { routine: "run", date: "2026-03-06", done: "yes" },
+      },
+      {
+        ...row,
+        id: "two",
+        kind: "check",
+        fields: { routine: "read", date: "2026-03-07", done: "yes" },
+      },
+      {
+        ...row,
+        id: "issue",
+        kind: "check",
+        fields: { routine: "read", date: "2026-03-06", done: "yes" },
+        conflicts: ["done"],
+      },
+    ];
+    localStorage.setItem(
+      "byteday:preview",
+      JSON.stringify({ ready: true, rows }),
+    );
+  });
+  await page.goto("/");
+  const stats = page.getByRole("button", { name: "Stats", exact: true });
+  await stats.click();
+  const picker = page.getByRole("button", { name: /^Routines,/ });
+  await picker.click();
+  await page.getByRole("checkbox", { name: "Read" }).click();
+  await page.getByRole("heading", { name: "Consistency" }).click();
+  await expect(picker).toHaveAttribute("aria-expanded", "false");
+  const changes = page.getByRole("table", {
+    name: "Changes in routine consistency",
+  });
+  await expect(changes.getByRole("rowheader")).toHaveText([
+    "Run · 2026",
+    "Run · 2025",
+    "Read · 2026",
+  ]);
+  const paths = page.locator(".trend-lines path");
+  await expect(paths).toHaveCount(3);
+  await expect(paths.nth(1)).toHaveAttribute("stroke-dasharray", /.+/);
+  await page.getByRole("button", { name: "2025" }).click();
+  await page.getByRole("radio", { name: "Week", exact: true }).press("Space");
+  await expect(paths).toHaveCount(2);
+  await expect(paths.last()).toHaveAttribute("d", /^M[^L]+M[^L]+$/);
+  await expect(page.locator(".trend-dot")).toHaveCount(9);
+  await expect(changes.getByRole("row").last()).toContainText("50.0% (1/2)");
+  const week = page.getByRole("radiogroup", { name: "Week chart" });
+  await expect(week.getByRole("radio").last()).toHaveAccessibleName(
+    /Run.*0.0%.*Read.*100.0%/,
+  );
+  await page.getByRole("radio", { name: "Line chart" }).press("ArrowRight");
+  await expect(page.getByRole("radio", { name: "Bar chart" })).toBeChecked();
+  await expect(paths).toHaveCount(0);
+  await expect(week.locator(".routine-bar")).toHaveCount(9);
+  await page.getByRole("button", { name: "Progress", exact: true }).click();
+  await stats.click();
+  await expect(picker).toHaveText("2 routines");
+  await expect(page.getByRole("radio", { name: "Line chart" })).toBeChecked();
+  await page.getByRole("button", { name: "Progress", exact: true }).click();
+  await page.getByRole("button", { name: "View stats for Read" }).click();
+  await expect(picker).toHaveText("Read");
+  await expect(paths).toHaveCount(1);
 });
 
 test("Stats crossfades chart changes and settles after rapid switches", async ({
@@ -774,6 +887,8 @@ test("Stats crossfades chart changes and settles after rapid switches", async ({
   await page.goto("/");
   await page.getByRole("button", { name: "Stats" }).click();
   const stage = page.locator(".trend-stage");
+  await expect(page.getByRole("radio", { name: "Line chart" })).toBeChecked();
+  await expect(stage.locator(".trend-lines path")).toHaveCount(2);
   const names = await stage.evaluate((el) => {
     const controls = document.querySelectorAll<HTMLInputElement>(
       '[name="trend-period"]',
@@ -862,7 +977,7 @@ test("weekly Progress shortcuts open the exact routine without changing the acti
   const shortcut = button("View stats for Read");
   await expect(shortcut).toBeInViewport();
   await shortcut.press("Enter");
-  const picker = page.getByRole("combobox", { name: "Routine" });
+  const picker = page.getByRole("button", { name: /^Routines,/ });
   await expect(picker).toHaveText("Read");
   await expect(page.locator(".stats-summary dd").first()).toHaveText(
     "1 of 2 days",
@@ -872,7 +987,8 @@ test("weekly Progress shortcuts open the exact routine without changing the acti
   await button("View stats for Evening walk").click();
   await expect(picker).toHaveText("Evening walk");
   await picker.click();
-  await page.getByRole("option", { name: /Read a chapter/ }).click();
+  await page.getByRole("checkbox", { name: /Read a chapter/ }).click();
+  await page.getByRole("checkbox", { name: "Evening walk" }).click();
   await expect(picker).toContainText("Read a chapter");
   expect((await picker.boundingBox())!.width).toBeLessThan(240);
   expect(

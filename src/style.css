@@ -2179,8 +2179,89 @@ label .dropdown-trigger {
 .stats {
   font-variant-numeric: tabular-nums;
 }
-.stats .dropdown-trigger {
-  width: min(21ch, 48%);
+.trend-heading {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+}
+.routine-picker {
+  min-width: 0;
+}
+.routine-picker .dropdown-trigger {
+  width: 19ch;
+  padding: 8px 10px;
+}
+.routine-picker .dropdown-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 5px);
+  width: min(28ch, 100%);
+  max-height: min(36vh, 320px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.routine-picker .dropdown-option {
+  margin: 0;
+  justify-content: flex-start;
+  cursor: pointer;
+}
+.routine-picker input {
+  flex: none;
+  margin: 0;
+  width: 16px;
+  height: 16px;
+}
+.routine-picker .dropdown-option:is(:hover, :focus-within) {
+  background: var(--panel);
+}
+.stats-overview {
+  max-height: 144px;
+  border-top: 1px solid var(--edge);
+}
+.stats-overview thead {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+}
+.stats-changes tbody th {
+  max-width: 24ch;
+  overflow-wrap: anywhere;
+}
+.stats-overview td {
+  white-space: nowrap;
+}
+.stats-overview .stats-changes {
+  min-width: 525px;
+}
+@media (max-width: 600px) {
+  .stats-overview {
+    max-height: 225px;
+  }
+  .stats-overview .stats-changes {
+    min-width: 0;
+    table-layout: fixed;
+  }
+  .stats-overview .stats-changes :is(td, th) {
+    font-size: 12px;
+    padding-right: 3px;
+    white-space: normal;
+  }
+  .stats-overview .stats-changes td span {
+    display: block;
+    font-size: 11px;
+  }
+}
+.chart-type svg {
+  display: block;
+}
+.trend-years {
+  margin-bottom: 14px;
+}
+.trend-years[data-multi="true"] [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 .stats-summary {
   grid-template-columns: repeat(3, 1fr);
@@ -2194,6 +2275,9 @@ label .dropdown-trigger {
   --chart-current: var(--accent);
   --chart-previous: light-dark(#bbc2cc, #9da6b2);
   padding-bottom: 44px;
+}
+[data-palette="arctic"] .routine-trend {
+  --chart-offset: -55;
 }
 [data-palette="evergreen"] .routine-trend {
   --chart-current: light-dark(#56d39d, #76dfb1);
@@ -2259,7 +2343,7 @@ label .dropdown-trigger {
   from { opacity: 0; }
   to { opacity: 1; }
 }
-.stats > .line {
+.stats > h1 {
   margin-bottom: 18px;
 }
 .trend-reading,
@@ -2276,6 +2360,58 @@ label .dropdown-trigger {
 }
 .trend-reading span {
   gap: 6px;
+}
+.trend-reading[data-multi="true"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr));
+  gap: 6px 16px;
+}
+.trend-reading[data-multi="true"] strong {
+  grid-column: 1 / -1;
+}
+.trend-reading[data-multi="true"] span {
+  font-size: 13px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.trend-reading b {
+  font-weight: 500;
+  min-width: 0;
+  margin-right: auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.trend-reading i {
+  flex: none;
+}
+.trend-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.trend-lines path,
+.trend-sample path {
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.trend-dot {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, 50%);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--paper);
+}
+.plot-column[data-active="true"] .trend-dot {
+  width: 10px;
+  height: 10px;
 }
 .trend-years i,
 .trend-reading i {
@@ -2399,7 +2535,7 @@ label .dropdown-trigger {
     display: none;
   }
 }
-.stats-changes tr > :nth-child(2) {
+.period-comparison tr > :nth-child(2) {
   white-space: nowrap;
 }
 .stats-changes tr > :last-child {
@@ -2410,16 +2546,19 @@ label .dropdown-trigger {
     font-size: 11px;
   }
 }
-@media (max-width: 1080px) {
-  .trend-years {
-    order: 1;
+@media (max-width: 1100px) {
+  .trend-heading {
     width: 100%;
+  }
+  .routine-picker .dropdown-menu {
+    left: min(168px, max(0px, 100% - 28ch));
+    right: auto;
+  }
+  .chart-type {
+    margin-right: auto;
   }
 }
 @media (max-width: 600px) {
-  .routine-trend .appearances span {
-    padding-inline: 9px;
-  }
   .routine-plot[data-range="Month"] .plot-column:nth-child(odd) small {
     visibility: hidden;
   }
@@ -2429,8 +2568,20 @@ label .dropdown-trigger {
   .stats-summary dt {
     min-height: 2.8em;
   }
-  .stats .dropdown-trigger {
-    width: min(21ch, 100%);
+  .trend-heading h2 {
+    font-size: 23px;
+  }
+  .routine-picker .dropdown-trigger {
+    font-size: 14px;
+  }
+  .routine-trend .line {
+    gap: 8px;
+  }
+  .routine-trend .appearances span {
+    padding-inline: 5px;
+  }
+  .routine-trend .appearances {
+    font-size: 13px;
   }
   .stats-summary dd span {
     display: block;
@@ -2449,24 +2600,24 @@ label .dropdown-trigger {
     white-space: nowrap;
     font-size: 10px;
   }
-  .stats-changes thead {
+  .period-comparison thead {
     position: absolute;
     clip-path: inset(50%);
   }
-  .stats-changes tbody,
-  .stats-changes tr {
+  .period-comparison tbody,
+  .period-comparison tr {
     display: grid;
   }
-  .stats-changes tr {
+  .period-comparison tr {
     grid-template-columns: 1fr 1fr;
     border-bottom: 1px solid var(--edge);
     padding-block: 8px;
   }
-  .stats-changes :is(th, td) {
+  .period-comparison :is(th, td) {
     border: none;
     padding: 3px 0;
   }
-  .stats-changes td:nth-child(even) {
+  .period-comparison td:nth-child(even) {
     text-align: right;
   }
 }
