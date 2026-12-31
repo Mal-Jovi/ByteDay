@@ -15,10 +15,10 @@ export function eligible(row: Row, day: string, today: string) {
   return !row.deleted && day >= routineStart(row) && day <= today;
 }
 
-type Score = { hits: number; possible: number };
+export type Score = { hits: number; possible: number };
 export const percent = ({ hits, possible }: Score) =>
   possible ? Math.round((100 * hits) / possible) + "%" : "—";
-function total(scores: Score[]) {
+export function total(scores: Score[]) {
   return scores.reduce(
     (sum, s) => ({
       hits: sum.hits + s.hits,
@@ -28,6 +28,27 @@ function total(scores: Score[]) {
   );
 }
 type Log = "before" | "review" | "yes" | "no";
+
+export function scoreDays(
+  routine: Row,
+  start: string,
+  dates: string[],
+  checks: Map<string, Row>,
+) {
+  let hits = 0,
+    possible = 0;
+  const days = dates.map((day): Log => {
+    if (routine.conflicts.length) return "review";
+    if (day < start) return "before";
+    const check = checks.get(routine.id + day);
+    if (check?.conflicts.length) return "review";
+    possible++;
+    if (!check || !done(check)) return "no";
+    hits++;
+    return "yes";
+  });
+  return { days, hits, possible };
+}
 
 // Current records can describe when an item was last completed, but cannot
 // establish the state of every goal at a point in the past.
@@ -82,21 +103,10 @@ export function history(
   const logs = routines.map((routine) => {
     const start = routineStart(routine);
     const results = periods.map((p) => {
-      let hits = 0,
-        possible = 0;
-      const days = p.days.map((day): Log => {
-        if (routine.conflicts.length) return "review";
-        if (day < start) return "before";
-        const check = checks.get(routine.id + day);
-        if (check?.conflicts.length) return "review";
-        possible++;
-        if (!check || !done(check)) return "no";
-        hits++;
-        return "yes";
-      });
-      p.hits += hits;
-      p.possible += possible;
-      return { days, hits, possible };
+      const result = scoreDays(routine, start, p.days, checks);
+      p.hits += result.hits;
+      p.possible += result.possible;
+      return result;
     });
     return { routine, results, ...total(results) };
   });

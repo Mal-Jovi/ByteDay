@@ -338,7 +338,50 @@ function PlanningTree({ g, goals, go }: { g: Row; goals: Row[]; go: Go }) {
         goal={g.id}
         items={of("milestone").filter((r) => r.fields.goal === g.id)}
       />
-      <List kind="step" items={related} />
+      <GoalActions steps={steps} areaRows={areaRows} />
     </>
+  );
+}
+
+function GoalActions({ steps, areaRows }: { steps: Row[]; areaRows: Row[] }) {
+  const sections = areas
+    .map((slot) => {
+      const area = areaRows[slot];
+      const title =
+        (!area.deleted && area.fields.title?.trim()) ||
+        "Area " + displayNumber(slot);
+      return {
+        slot,
+        title,
+        actions: steps.filter((step) =>
+          step.fields.slot.startsWith(slot + "-"),
+        ),
+      };
+    })
+    .filter((section) => section.actions.length)
+    .sort((a, b) =>
+      a.title.localeCompare(b.title, "en", {
+        sensitivity: "base",
+        numeric: true,
+      }),
+    );
+  const planned = steps.filter((step) => !step.conflicts.length);
+  return (
+    <section className="goal-actions" aria-labelledby="goal-actions-title">
+      <div className="line">
+        <h2 id="goal-actions-title">Goal actions</h2>
+        {steps.length > 0 && (
+          <small>
+            {planned.filter(done).length} / {planned.length}
+          </small>
+        )}
+      </div>
+      {sections.map(({ slot, title, actions }) => (
+        <div key={slot}>
+          <h3>{title}</h3>
+          <List kind="step" items={actions} heading={false} />
+        </div>
+      ))}
+    </section>
   );
 }

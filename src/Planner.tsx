@@ -22,7 +22,7 @@ import {
   titles,
 } from "./store";
 import { eligible, routineStart } from "./history";
-import { ActiveGrid } from "./ActiveGrid";
+import { ActiveGrid, activeGridGoal } from "./ActiveGrid";
 import { Landscape } from "./Landscape";
 export type Route =
   | "Today"
@@ -31,8 +31,9 @@ export type Route =
   | "Daily Plan"
   | "Journal"
   | "Progress"
+  | "Stats"
   | "Settings";
-export type Go = (page: Route, goal?: string) => void;
+export type Go = (page: Route, id?: string) => void;
 export function Add({
   kind,
   goal = "",
@@ -46,7 +47,7 @@ export function Add({
   return (
     <button
       className={small ? "" : "primary"}
-      aria-label={small ? "Add " + kind : undefined}
+      aria-label={small ? "Add " + titles[kind] : undefined}
       onClick={() =>
         edit(
           fresh(kind, {
@@ -58,7 +59,7 @@ export function Add({
       }
     >
       <Plus />
-      {!small && "New " + kind}
+      {!small && "New " + titles[kind]}
     </button>
   );
 }
@@ -76,7 +77,11 @@ export function List({
   goal?: string;
 }) {
   const { toggle, edit, today, find } = useApp();
-  const entries = items.map((row) => {
+  const ordered =
+    kind === "milestone" || kind === "step"
+      ? [...items].sort(byTargetDate)
+      : items;
+  const entries = ordered.map((row) => {
     const routine = kind === "routine";
     const item = routine ? find(checked(row, today)) : row;
     const review = row.conflicts.length > 0 || item.conflicts.length > 0;
@@ -88,7 +93,8 @@ export function List({
       {heading !== false && (
         <div className="line">
           <h2>
-            {heading ?? (kind === "step" ? "Action steps" : titles[kind] + "s")}
+            {heading ??
+              (kind === "milestone" ? "Other goals" : titles[kind] + "s")}
           </h2>
           {items.length > 0 && allowAdd && (
             <small>
@@ -173,7 +179,7 @@ export function Today({
 }) {
   const { of, today, edit, find } = useApp();
   const goals = of("goal").filter((g) => !done(g));
-  const activeGoal = goals.find((g) => g.id === goal) || goals[0];
+  const activeGoal = activeGridGoal(goals, goal);
   const tasks = of("task")
     .filter(
       (t) =>
@@ -287,7 +293,7 @@ export function Goal({ g, go }: { g: Row; go: Go }) {
           : "No actions planned"}
       </small>
       <button
-        title="Open planning tree"
+        title="Open goal grid"
         aria-label={"Open planning tree for " + g.fields.title}
         onClick={() => go("Goal Grid", g.id)}
       >
@@ -296,21 +302,37 @@ export function Goal({ g, go }: { g: Row; go: Go }) {
     </div>
   );
 }
-export function Goals({ go }: { go: Go }) {
-  const { of } = useApp();
+export function Goals({ go, goal }: { go: Go; goal: string }) {
+  const { of, edit } = useApp();
+  const goals = of("goal");
+  const active = activeGridGoal(goals, goal);
   return (
     <>
       <div className="line">
         <h1>Goals</h1>
         <Add kind="goal" />
       </div>
-      {of("goal").map((g) => (
-        <div key={g.id}>
-          <Goal g={g} go={go} />
-          <p>{g.fields.notes}</p>
-        </div>
-      ))}
-      {!of("goal").length && (
+      {goals.length ? (
+        <ul className="goal-previews" aria-label="Goal grids">
+          {goals.map((g) => (
+            <li key={g.id}>
+              <ActiveGrid
+                goal={g}
+                active={g.id === active?.id}
+                open={() => go("Goal Grid", g.id)}
+              />
+              <button
+                className="edit-goal"
+                title="Edit goal"
+                aria-label={"Edit goal " + g.fields.title}
+                onClick={() => edit(g)}
+              >
+                <PencilSimple aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
         <p>
           Create a long-term goal, then open its grid to map out the areas you
           want to work on.
@@ -322,6 +344,11 @@ export function Goals({ go }: { go: Go }) {
 }
 function byDate(a: Row, b: Row) {
   return (a.fields.date || "").localeCompare(b.fields.date || "");
+}
+function byTargetDate(a: Row, b: Row) {
+  if (!a.fields.date || !b.fields.date)
+    return Number(!a.fields.date) - Number(!b.fields.date);
+  return byDate(a, b);
 }
 function CompletedTasks({ items }: { items: Row[] }) {
   if (!items.length) return null;

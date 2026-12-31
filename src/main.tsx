@@ -9,6 +9,7 @@ import {
   CheckSquare,
   BookOpen,
   ChartBar,
+  ChartLine,
   GearSix,
   Moon,
   Sun,
@@ -25,6 +26,7 @@ import { Brand, Welcome, Settings } from "./Workspace";
 import { Today, Goals, Plan, Journal, Route, Go } from "./Planner";
 import { Chart } from "./Chart";
 import { Progress } from "./Progress";
+import { Stats } from "./Stats";
 import { Editor } from "./Editor";
 import "@fontsource-variable/dm-sans";
 import "./style.css";
@@ -35,6 +37,7 @@ const pages = {
   Goals: Target,
   "Goal Grid": GridNine,
   Progress: ChartBar,
+  Stats: ChartLine,
   Settings: GearSix,
 };
 function App() {
@@ -49,6 +52,7 @@ function App() {
   }, []);
   const [page, show] = useState<Route>("Today");
   const [goal, select] = useState("");
+  const [statsRoutines, selectRoutines] = useState<string[]>([]);
   const goalKey = planner.draftKey + ":selected-goal";
   useEffect(() => {
     if (loaded) select(localStorage.getItem(goalKey) || "");
@@ -58,7 +62,8 @@ function App() {
   const theme = () => choose(dark ? "light" : "dark");
   const go: Go = (route, id) => {
     show(route);
-    if (id) {
+    if (route === "Stats" && id) selectRoutines([id]);
+    if (route === "Goal Grid" && id) {
       select(id);
       localStorage.setItem(goalKey, id);
     }
@@ -122,13 +127,19 @@ function App() {
                   {page === "Today" ? (
                     <Today go={go} goal={goal} palette={palette} />
                   ) : page === "Goals" ? (
-                    <Goals go={go} />
+                    <Goals go={go} goal={goal} />
                   ) : page === "Goal Grid" ? (
                     <Chart go={go} goal={goal} />
                   ) : page === "Daily Plan" ? (
                     <Plan />
                   ) : page === "Progress" ? (
                     <Progress go={go} />
+                  ) : page === "Stats" ? (
+                    <Stats
+                      go={go}
+                      selected={statsRoutines}
+                      onSelect={selectRoutines}
+                    />
                   ) : page === "Journal" ? (
                     <Journal />
                   ) : (

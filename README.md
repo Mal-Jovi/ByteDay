@@ -20,9 +20,13 @@ On a Mac, **Apple menu → About This Mac** shows your chip or processor. Once B
 
 1. On the welcome screen, choose **Start on this device**. Your planner saves to this computer and works offline.
 2. On **Today**, choose **New task** and give it a title. For something you want to repeat, add a routine in **Daily Plan**. Check it off on Today when you’re done.
-3. For a longer project, create a goal in **Goals** and open its **Goal Grid**. Name an area around the center, then add a small action in its matching outer square. Completed actions count toward the goal’s progress.
+3. For a longer project, create a goal in **Goals**. Select its miniature grid or name to open its **Goal Grid**. Use the pencil beside the preview to edit the goal, its date or its notes. Name an area around the center, then add a small action in its matching outer square. Below the grid, **Goal actions** groups actions by area in alphabetical order. Each area shows the earliest target dates first and undated actions last. Completed actions count toward the goal’s progress. Use **Other goals** for goals that don’t need a grid of their own.
 
 At the end of the day, **Journal** gives you space for a reflection. **Progress** lets you look back at routines and completed work over a week, month, or quarter.
+
+Open **Stats** and use the dropdown beside **Consistency** to select one or more routines. The chart icon in **Progress** opens just that routine. Stats starts with a line chart. Switch to bars with the chart icons. When comparing routines, colors identify routines and dashed lines show earlier years. **Week** and **Month** show daily check-ins, **Quarter** shows weekly consistency, and **Year** shows monthly consistency. Use the arrows to browse earlier periods. Select a date on the chart to inspect the counts. Toggle years to compare them side by side. Hide the current year to explore complete past years.
+
+The averages at the top stay anchored to today. The daily average is the share of tracked days completed this year. The monthly average counts check-ins per tracked month, including partial months. The table follows the chart. Each routine has a row for each visible year of tracking, comparing the selected week, month, quarter or year with the preceding one. For a period in progress, it compares the same portion of both periods. A rise from 40% to 60% shows as +50%. When the previous rate is zero, the arrow shows the new completion rate, so a rise to 60% displays as +60%. After more than a year of tracking, Stats also compares this year through today with the same period last year.
 
 ![“Take it Day ByteDay” welcome screen with options to start on this device, create a synced workspace, or connect to one](docs/screenshots/readme/welcome.png)
 

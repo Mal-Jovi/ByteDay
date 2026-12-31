@@ -34,10 +34,9 @@ test("keyboard entry, chart progress, modal focus and rating selection", async (
   await page.keyboard.type("Evening walk");
   await page.keyboard.press("Enter");
   await expect(button("New goal")).toBeFocused();
-  await expect(
-    page.getByRole("progressbar", { name: "Evening walk progress" }),
-  ).toHaveAttribute("aria-valuetext", "No actions planned");
-  await button("Open planning tree for Evening walk").press("Enter");
+  const preview = page.getByTitle("Open goal grid for Evening walk");
+  await expect(preview).toContainText("No actions planned");
+  await preview.press("Enter");
   await expect(
     page.getByRole("group", { name: "Planning tree" }).getByRole("button"),
   ).toHaveCount(81);
@@ -98,6 +97,7 @@ test("accessible launch, navigation and settings in both themes", async ({
     "Daily Plan",
     "Journal",
     "Progress",
+    "Stats",
     "Settings",
   ]) {
     await nav.getByRole("button", { name, exact: true }).click();
@@ -120,7 +120,10 @@ test("the tree has one tab stop, navigates across squares and edits linked areas
     await page.getByRole("textbox", { name: "Title" }).fill(name);
     await button("Done").click();
   }
-  await button("Open planning tree for First").click();
+  await page
+    .getByTitle("Open goal grid for First", { exact: true })
+    .locator(".grid-miniature")
+    .click();
   const tree = page.getByRole("group", { name: "Planning tree" });
   const cell = (index: number) =>
     tree.locator('[data-position="' + index + '"]');
@@ -192,6 +195,16 @@ test("the tree has one tab stop, navigates across squares and edits linked areas
   await page.getByRole("option", { name: "Second", exact: true }).click();
   await expect(cell(40)).toHaveAttribute("tabindex", "0");
   await expect(cell(10)).toHaveText("Area 1");
+  await button("Goals").click();
+  const grids = page.getByRole("list", { name: "Goal grids" });
+  await expect(grids.getByRole("listitem")).toHaveCount(2);
+  await expect(grids.getByTitle("Open goal grid for First")).toContainText(
+    "Goal grid",
+  );
+  const second = grids.getByTitle("Open goal grid for Second");
+  await expect(second).toContainText("Active grid");
+  await second.getByText("Second", { exact: true }).click();
+  await expect(cell(40)).toHaveText("Second");
   await button("Today").click();
   const preview = page.getByRole("button", { name: /Active grid/ });
   await expect(preview).toContainText("Second");
@@ -218,6 +231,169 @@ test("the tree has one tab stop, navigates across squares and edits linked areas
   await button("Today").click();
   await expect(preview).toContainText("0 of 2 actions complete");
   await expect(preview.locator('[data-state="complete"]')).toHaveCount(0);
+});
+
+test("Goal previews keep editing separate and list goal actions by area and date", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const title = page.getByRole("textbox", { name: "Title" });
+  const date = page.getByLabel("Target date");
+  const save = async (name: string, value?: string) => {
+    await title.fill(name);
+    if (value) await date.fill(value);
+    await button("Done").click();
+  };
+  await page.getByRole("button", { name: /Start on this device/ }).click();
+  await button("Goals").click();
+  await button("New goal").click();
+  await save("Training");
+  const shortcut = page.getByTitle("Open goal grid for Training");
+  await expect(shortcut.locator("[data-state]")).toHaveCount(81);
+  await shortcut.focus();
+  await page.keyboard.press("Tab");
+  const edit = button("Edit goal Training");
+  await expect(edit).toBeFocused();
+  await edit.press("Enter");
+  await expect(
+    page.getByRole("dialog", { name: "Edit goal", exact: true }),
+  ).toBeVisible();
+  await page.getByLabel("Why does this matter?").fill("Train for a race");
+  await button("Done").click();
+  await expect(page.getByText("Train for a race")).toHaveCount(0);
+  await audit(page);
+  await expect(
+    page.getByRole("heading", { name: "Other goals" }),
+  ).toBeVisible();
+  await button("Add other goal").click();
+  await expect(
+    page.getByRole("dialog", { name: "New other goal" }),
+  ).toBeVisible();
+  await save("Plan a hike");
+  await shortcut.getByText("Training", { exact: true }).click();
+  await expect(
+    page.getByRole("combobox", { name: "Goal", exact: true }),
+  ).toHaveText("Training");
+
+  await button("Area 1 · Add").click();
+  await save("Strength");
+  await button("Area 2 · Add").click();
+  await save("balance");
+  for (const [area, slot, action, target] of [
+    [1, 1, "Stretch", ""],
+    [1, 2, "Lift", "2027-01-10"],
+    [1, 3, "Warm up", "2026-12-27"],
+    [2, 1, "Practise", "2027-02-14"],
+    [3, 1, "Walk", ""],
+  ] as const) {
+    await button(`Area ${area}, action ${slot} · Add`).click();
+    await expect(
+      page.getByRole("dialog", { name: "New goal action" }),
+    ).toBeVisible();
+    await save(action, target);
+  }
+  const actions = page.getByRole("region", { name: "Goal actions" });
+  await expect(actions.getByRole("heading", { level: 3 })).toHaveText([
+    "Area 3",
+    "balance",
+    "Strength",
+  ]);
+  const names = actions.getByRole("button");
+  await expect(names).toHaveText([
+    "Walk",
+    "Practise",
+    "Warm up",
+    "Lift",
+    "Stretch",
+  ]);
+  await button("Stretch").click();
+  await expect(
+    page.getByRole("dialog", { name: "Edit goal action" }),
+  ).toBeVisible();
+  await date.fill("2027-01-05");
+  await button("Done").click();
+  await expect(names).toHaveText([
+    "Walk",
+    "Practise",
+    "Warm up",
+    "Stretch",
+    "Lift",
+  ]);
+  await actions.getByRole("checkbox", { name: "Warm up" }).click();
+  await expect(actions.getByText("1 / 5")).toBeVisible();
+  await button("Area 1 · Strength").focus();
+  await button("Area detail").click();
+  await expect(page.locator(".area-detail .name")).toHaveText([
+    "Warm up",
+    "Stretch",
+    "Lift",
+  ]);
+  await button("Goals").click();
+  await expect(shortcut).toContainText("1 of 5 actions complete");
+  await expect(shortcut.locator('[data-state="complete"]')).toHaveCount(1);
+  await expect(shortcut.locator('[data-state="planned"]')).toHaveCount(4);
+  await button("Daily Plan").click();
+  await expect(
+    page.getByRole("heading", { name: "Other goals" }),
+  ).toBeVisible();
+  await button("Progress").click();
+  await expect(page.locator(".summary")).toContainText("Goal actions");
+  await expect(page.locator(".summary")).toContainText("Other goals");
+});
+
+test("Other goals sort by target date across Goals, Goal Grid and Daily Plan", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.getByRole("button", { name: /Start on this device/ }).click();
+  await button("Goals").click();
+  await button("New goal").click();
+  const title = page.getByRole("textbox", { name: "Title" });
+  const date = page.getByLabel("Target date");
+  await title.fill("Training");
+  await button("Done").click();
+  await page.getByTitle("Open goal grid for Training").click();
+  for (const [name, target] of [
+    ["Choose a route", ""],
+    ["Race", "2027-01-10"],
+    ["Register", "2026-12-20"],
+    ["Buy shoes", "2026-12-20"],
+  ]) {
+    await button("Add other goal").click();
+    await title.fill(name);
+    if (target) await date.fill(target);
+    await button("Done").click();
+  }
+  const goals = page
+    .getByRole("heading", { name: "Other goals" })
+    .locator("../..")
+    .locator(".name");
+  await expect(goals).toHaveText([
+    "Register",
+    "Buy shoes",
+    "Race",
+    "Choose a route",
+  ]);
+  await button("Goals").click();
+  await expect(goals).toHaveText([
+    "Register",
+    "Buy shoes",
+    "Race",
+    "Choose a route",
+  ]);
+  await button("Choose a route").click();
+  await date.fill("2026-12-01");
+  await button("Done").click();
+  const reordered = ["Choose a route", "Register", "Buy shoes", "Race"];
+  await expect(goals).toHaveText(reordered);
+  await button("Daily Plan").click();
+  await expect(goals).toHaveText(reordered);
+  await button("Goal Grid").click();
+  await expect(goals).toHaveText(reordered);
 });
 
 test("weekly history excludes pre-start days and drills down from a longer period", async ({
@@ -561,9 +737,7 @@ test("switching goal grids preserves the Windows frame and scroll position", asy
     await page.getByRole("textbox", { name: "Title" }).fill(name);
     await page.getByRole("button", { name: "Done", exact: true }).click();
   }
-  await page
-    .getByRole("button", { name: "Open planning tree for First grid" })
-    .click();
+  await page.getByTitle("Open goal grid for First grid").click();
   const pane = page.locator(".scroll");
   const position = () =>
     pane.evaluate((el) => ({
@@ -584,4 +758,426 @@ test("switching goal grids preserves the Windows frame and scroll position", asy
   await second.click();
   await expect(trigger).toHaveText("Second grid");
   expect(await position()).toEqual(before);
+});
+
+test("Stats compares like periods, switches routines and exposes chart values by keyboard", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(2026, 2, 7, 12));
+  await page.addInitScript(() => {
+    const row = {
+      created: 1,
+      conflicts: [],
+      deleted: false,
+      versions: [],
+      heads: [],
+    };
+    const rows = [
+      {
+        ...row,
+        id: "walk",
+        kind: "routine",
+        fields: { title: "Evening walk", start: "2024-11-01" },
+      },
+      {
+        ...row,
+        id: "read",
+        kind: "routine",
+        fields: { title: "Read", start: "2026-03-07" },
+      },
+      {
+        ...row,
+        id: "future",
+        kind: "routine",
+        fields: { title: "Stretch", start: "2026-04-01" },
+      },
+      ...[
+        "2025-03-02",
+        "2025-03-08",
+        "2026-02-01",
+        "2026-03-03",
+        "2026-03-07",
+      ].map((date) => ({
+        ...row,
+        id: date,
+        kind: "check",
+        fields: { routine: "walk", date, done: "yes" },
+      })),
+    ];
+    localStorage.setItem(
+      "byteday:preview",
+      JSON.stringify({ ready: true, rows }),
+    );
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Stats" }).press("Enter");
+  const summary = page.locator(".stats-summary dd");
+  await expect(summary).toHaveText(["3 of 66 days", "4.5%", "1.0 check-ins"]);
+  const headers = (unit: string) =>
+    expect(page.getByRole("columnheader")).toHaveText([
+      "Comparison",
+      "",
+      "Selected " + unit,
+      "Previous " + unit,
+    ]);
+  const values = (year: string) =>
+    page
+      .getByRole("rowheader", { name: year, exact: true })
+      .locator("..")
+      .getByRole("cell");
+  const change = values("2026").first();
+  await headers("year");
+  await expect(page.getByRole("columnheader").nth(1)).toHaveAccessibleName(
+    "Change",
+  );
+  await expect(change).toHaveText("+200%");
+  const cell = (await change.boundingBox())!;
+  const delta = (await change.locator(".stats-delta").boundingBox())!;
+  const selected = (await values("2026").nth(1).boundingBox())!;
+  const gap = selected.x - delta.x - delta.width;
+  expect(Math.abs(gap - (selected.x - cell.x - delta.width) / 2)).toBeLessThan(
+    1,
+  );
+  await expect(values("2025").first()).toHaveText("—");
+  const months = page.getByRole("radiogroup", { name: "Year chart" });
+  await expect(months.getByRole("radio")).toHaveCount(3);
+  const march = months.getByRole("radio", {
+    name: /Mar 1 .*2026.*2\/7.*2025.*1\/7/,
+  });
+  await expect(march).toBeChecked();
+  await march.press("ArrowLeft");
+  await expect(months.getByRole("radio", { name: /^Feb/ })).toBeChecked();
+  await expect(page.locator(".trend-reading")).toContainText("3.6% (1/28)");
+  await audit(page);
+  await expect(change.locator('[data-direction="up"] svg')).toBeVisible();
+  const year = (year: string) =>
+    page.getByRole("button", { name: year, exact: true });
+  await expect(year("2024")).toHaveAttribute("aria-pressed", "false");
+  await year("2024").click();
+  await expect(months.getByRole("radio").last()).toHaveAccessibleName(
+    /2024.*No data/,
+  );
+  await year("2026").click();
+  await expect(months.getByRole("radio")).toHaveCount(12);
+  await year("2025").click();
+  await expect(year("2024")).toBeDisabled();
+  await expect(page.getByRole("rowheader")).toHaveText(["2024"]);
+  await expect(values("2024").nth(1)).toContainText("Jan 1 – Dec 31, 2024");
+  await expect(months.getByRole("radio").last()).toHaveAccessibleName(
+    /^Dec 1 .*2024.*0\/31/,
+  );
+  await year("2026").click();
+  await year("2024").click();
+  const mode = (name: string) => page.getByRole("radio", { name, exact: true });
+  const chart = (range: string) =>
+    page.getByRole("radiogroup", { name: range + " chart" }).getByRole("radio");
+  await mode("Year").press("ArrowLeft");
+  await expect(chart("Quarter")).toHaveCount(10);
+  await headers("quarter");
+  await expect(values("2026").nth(1)).toContainText("Jan 1 – Mar 7, 2026");
+  await expect(values("2026").last()).toContainText("Oct 1 – Dec 7, 2025");
+  await expect(change).toHaveText("+4.5%");
+  await mode("Quarter").press("ArrowLeft");
+  await expect(chart("Month")).toHaveCount(7);
+  await headers("month");
+  await expect(change).toHaveText("+100%");
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await expect(chart("Month")).toHaveCount(28);
+  await expect(values("2026").nth(1)).toContainText("Feb 1 – Feb 28, 2026");
+  await expect(values("2026").last()).toContainText("Jan 1 – Jan 31, 2026");
+  await expect(chart("Month").first()).toHaveAccessibleName(
+    /Feb 1, 2026.*1\/1/,
+  );
+  await page.getByRole("button", { name: "Next month" }).click();
+  await mode("Month").press("ArrowLeft");
+  await expect(chart("Week")).toHaveCount(7);
+  await expect(chart("Week").last()).toBeChecked();
+  await expect(page.locator(".trend-stage [inert]")).toHaveCount(0);
+  await headers("week");
+  await expect(change).toHaveText("+28.6%");
+  await expect(change.locator('[data-direction="up"] svg')).toBeVisible();
+  await expect(values("2026").last()).toContainText("Feb 22 – Feb 28, 2026");
+  await page.getByRole("button", { name: "Previous week" }).click();
+  await expect(values("2026").nth(1)).toContainText("Feb 22 – Feb 28, 2026");
+  await expect(change).toHaveText("No change");
+  await expect(summary).toHaveText(["3 of 66 days", "4.5%", "1.0 check-ins"]);
+  await page.getByRole("button", { name: "Switch theme" }).click();
+  await page.setViewportSize({ width: 840, height: 620 });
+  await audit(page);
+  const routine = page.getByRole("button", { name: /^Routines,/ });
+  const choice = (name: string) =>
+    page.getByRole("checkbox", { name, exact: true });
+  await routine.press("Enter");
+  await expect(choice("Evening walk")).toBeDisabled();
+  await choice("Read").press("Space");
+  await expect(routine).toHaveText("2 routines");
+  await expect(page.locator(".trend-lines path")).toHaveCount(2);
+  await expect(chart("Week").last()).toHaveAccessibleName(
+    /Evening walk.*Read.*No data/,
+  );
+  await expect(
+    page
+      .getByRole("table", { name: "Year-to-date averages" })
+      .getByRole("rowheader"),
+  ).toHaveText(["Evening walk", "Read"]);
+  await audit(page);
+  await choice("Evening walk").click();
+  await choice("Read").press("Escape");
+  await expect(routine).toBeFocused();
+  await expect(routine).toHaveAttribute("aria-expanded", "false");
+  await expect(summary).toHaveText(["0 of 1 days", "0.0%", "0.0 check-ins"]);
+  await expect(page.getByRole("rowheader")).toHaveText(["2026"]);
+  await expect(year("2024")).toHaveCount(0);
+  await expect(change).toHaveText("—");
+  await routine.click();
+  await choice("Stretch").click();
+  await choice("Read").click();
+  await routine.click();
+  await expect(page.getByText(/Tracking starts on .*April 1/)).toBeVisible();
+  await expect(page.getByRole("table")).toHaveCount(0);
+});
+
+test("Stats compares routines on shared dates and keeps missing days separate from zero", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(2026, 2, 7, 12));
+  await page.addInitScript(() => {
+    const row = {
+      created: 1,
+      conflicts: [],
+      deleted: false,
+      versions: [],
+      heads: [],
+    };
+    const rows = [
+      {
+        ...row,
+        id: "run",
+        kind: "routine",
+        fields: { title: "Run", start: "2024-01-01" },
+      },
+      {
+        ...row,
+        id: "read",
+        kind: "routine",
+        fields: { title: "Read", start: "2026-03-05" },
+      },
+      {
+        ...row,
+        id: "one",
+        kind: "check",
+        fields: { routine: "run", date: "2026-03-06", done: "yes" },
+      },
+      {
+        ...row,
+        id: "two",
+        kind: "check",
+        fields: { routine: "read", date: "2026-03-07", done: "yes" },
+      },
+      {
+        ...row,
+        id: "issue",
+        kind: "check",
+        fields: { routine: "read", date: "2026-03-06", done: "yes" },
+        conflicts: ["done"],
+      },
+    ];
+    localStorage.setItem(
+      "byteday:preview",
+      JSON.stringify({ ready: true, rows }),
+    );
+  });
+  await page.goto("/");
+  const stats = page.getByRole("button", { name: "Stats", exact: true });
+  await stats.click();
+  const picker = page.getByRole("button", { name: /^Routines,/ });
+  await picker.click();
+  await page.getByRole("checkbox", { name: "Read" }).click();
+  await page.getByRole("heading", { name: "Consistency" }).click();
+  await expect(picker).toHaveAttribute("aria-expanded", "false");
+  const changes = page.getByRole("table", {
+    name: "Changes in routine consistency",
+  });
+  await expect(changes.getByRole("rowheader")).toHaveText([
+    "Run · 2026",
+    "Run · 2025",
+    "Read · 2026",
+  ]);
+  const paths = page.locator(".trend-lines path");
+  await expect(paths).toHaveCount(3);
+  await expect(paths.nth(1)).toHaveAttribute("stroke-dasharray", /.+/);
+  await page.getByRole("button", { name: "2025" }).click();
+  await page.getByRole("radio", { name: "Week", exact: true }).press("Space");
+  await expect(paths).toHaveCount(2);
+  await expect(paths.last()).toHaveAttribute("d", /^M[^L]+M[^L]+$/);
+  await expect(page.locator(".trend-dot")).toHaveCount(9);
+  await expect(changes.getByRole("row").last()).toContainText("50.0% (1/2)");
+  const week = page.getByRole("radiogroup", { name: "Week chart" });
+  await expect(week.getByRole("radio").last()).toHaveAccessibleName(
+    /Run.*0.0%.*Read.*100.0%/,
+  );
+  await page.getByRole("radio", { name: "Line chart" }).press("ArrowRight");
+  await expect(page.getByRole("radio", { name: "Bar chart" })).toBeChecked();
+  await expect(paths).toHaveCount(0);
+  await expect(week.locator(".routine-bar")).toHaveCount(9);
+  await page.getByRole("button", { name: "Progress", exact: true }).click();
+  await stats.click();
+  await expect(picker).toHaveText("2 routines");
+  await expect(page.getByRole("radio", { name: "Line chart" })).toBeChecked();
+  await page.getByRole("button", { name: "Progress", exact: true }).click();
+  await page.getByRole("button", { name: "View stats for Read" }).click();
+  await expect(picker).toHaveText("Read");
+  await expect(paths).toHaveCount(1);
+});
+
+test("Stats crossfades chart changes and settles after rapid switches", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.clock.setFixedTime(new Date(2026, 2, 14, 12));
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error" && !m.text().includes("404"))
+      errors.push(m.text());
+  });
+  await page.addInitScript(() => {
+    const base = {
+      created: 1,
+      conflicts: [],
+      deleted: false,
+      versions: [],
+      heads: [],
+    };
+    const rows = [
+      {
+        ...base,
+        id: "r",
+        kind: "routine",
+        fields: { title: "Walk", start: "2024-01-01" },
+      },
+      {
+        ...base,
+        id: "c",
+        kind: "check",
+        fields: { routine: "r", date: "2026-03-07", done: "yes" },
+      },
+    ];
+    localStorage.setItem(
+      "byteday:preview",
+      JSON.stringify({ ready: true, rows }),
+    );
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Stats" }).click();
+  const stage = page.locator(".trend-stage");
+  await expect(page.getByRole("radio", { name: "Line chart" })).toBeChecked();
+  await expect(stage.locator(".trend-lines path")).toHaveCount(2);
+  const names = await stage.evaluate((el) => {
+    const controls = document.querySelectorAll<HTMLInputElement>(
+      '[name="trend-period"]',
+    );
+    controls[0].click();
+    return el
+      .getAnimations({ subtree: true })
+      .map((a) => (a as CSSAnimation).animationName)
+      .sort();
+  });
+  expect(names).toEqual(["plot-in", "plot-out"]);
+  await expect(
+    page.locator('[data-direction="down"] svg').first(),
+  ).toBeVisible();
+  await page.locator(".trend-years").evaluate((el) => {
+    const year = el.querySelector("button")!;
+    year.click();
+    year.click();
+  });
+  await expect(stage.getByRole("radiogroup")).toHaveCount(1);
+  await expect(stage.locator("[inert]")).toHaveCount(0);
+  await expect(
+    stage.getByRole("radiogroup", { name: "Week chart" }),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("weekly Progress shortcuts open the exact routine without changing the active goal", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 840, height: 620 });
+  await page.clock.setFixedTime(new Date(2026, 2, 7, 12));
+  await page.addInitScript(() => {
+    const row = {
+      created: 1,
+      conflicts: [],
+      deleted: false,
+      versions: [],
+      heads: [],
+    };
+    const rows = [
+      {
+        ...row,
+        id: "walk",
+        kind: "routine",
+        fields: { title: "Evening walk", start: "2026-01-01" },
+      },
+      {
+        ...row,
+        id: "read",
+        kind: "routine",
+        fields: { title: "Read", start: "2026-03-06" },
+      },
+      {
+        ...row,
+        id: "long",
+        kind: "routine",
+        fields: {
+          title: "Read a chapter of a novel before bed every evening",
+          start: "2026-03-07",
+        },
+      },
+      {
+        ...row,
+        id: "checked",
+        kind: "check",
+        fields: { routine: "read", date: "2026-03-06", done: "yes" },
+      },
+      { ...row, id: "goal", kind: "goal", fields: { title: "Learn to draw" } },
+    ];
+    localStorage.setItem(
+      "byteday:preview",
+      JSON.stringify({ ready: true, rows }),
+    );
+    localStorage.setItem("byteday:preview:draft:selected-goal", "goal");
+  });
+  await page.goto("/");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Progress").click();
+  const table = page.getByRole("table", { name: "Weekly routine check-ins" });
+  await expect(table.getByRole("columnheader").last()).toHaveText("Stats");
+  await expect(
+    table.getByRole("button", { name: /View stats for/ }),
+  ).toHaveCount(3);
+  const shortcut = button("View stats for Read");
+  await expect(shortcut).toBeInViewport();
+  await shortcut.press("Enter");
+  const picker = page.getByRole("button", { name: /^Routines,/ });
+  await expect(picker).toHaveText("Read");
+  await expect(page.locator(".stats-summary dd").first()).toHaveText(
+    "1 of 2 days",
+  );
+  await expect(button("Stats")).toHaveAttribute("aria-current", "page");
+  await button("Progress").click();
+  await button("View stats for Evening walk").click();
+  await expect(picker).toHaveText("Evening walk");
+  await picker.click();
+  await page.getByRole("checkbox", { name: /Read a chapter/ }).click();
+  await page.getByRole("checkbox", { name: "Evening walk" }).click();
+  await expect(picker).toContainText("Read a chapter");
+  expect((await picker.boundingBox())!.width).toBeLessThan(240);
+  expect(
+    await page.evaluate(() =>
+      localStorage.getItem("byteday:preview:draft:selected-goal"),
+    ),
+  ).toBe("goal");
 });
