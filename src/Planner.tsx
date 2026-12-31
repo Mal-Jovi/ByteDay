@@ -47,7 +47,7 @@ export function Add({
   return (
     <button
       className={small ? "" : "primary"}
-      aria-label={small ? "Add " + kind : undefined}
+      aria-label={small ? "Add " + titles[kind] : undefined}
       onClick={() =>
         edit(
           fresh(kind, {
@@ -59,7 +59,7 @@ export function Add({
       }
     >
       <Plus />
-      {!small && "New " + kind}
+      {!small && "New " + titles[kind]}
     </button>
   );
 }
@@ -89,7 +89,8 @@ export function List({
       {heading !== false && (
         <div className="line">
           <h2>
-            {heading ?? (kind === "step" ? "Action steps" : titles[kind] + "s")}
+            {heading ??
+              (kind === "milestone" ? "Other goals" : titles[kind] + "s")}
           </h2>
           {items.length > 0 && allowAdd && (
             <small>
@@ -259,14 +260,33 @@ export function Today({
     </>
   );
 }
-export function Goal({ g, go }: { g: Row; go: Go }) {
+export function Goal({
+  g,
+  go,
+  gridFirst = false,
+}: {
+  g: Row;
+  go: Go;
+  gridFirst?: boolean;
+}) {
   const { of, edit } = useApp();
   const planned = of("step").filter(
     (s) => s.fields.goal === g.id && !s.conflicts.length,
   );
   const count = planned.filter(done).length;
+  const gridButton = (
+    <button
+      className="goal-grid-link"
+      title="Open goal grid"
+      aria-label={"Open planning tree for " + g.fields.title}
+      onClick={() => go("Goal Grid", g.id)}
+    >
+      <GridNine />
+    </button>
+  );
   return (
     <div className="item goal">
+      {gridFirst && gridButton}
       <button className="name" onClick={() => edit(g)}>
         {done(g) && <Check />}
         {g.fields.title}
@@ -287,13 +307,7 @@ export function Goal({ g, go }: { g: Row; go: Go }) {
           ? count + " / " + planned.length + " planned"
           : "No actions planned"}
       </small>
-      <button
-        title="Open planning tree"
-        aria-label={"Open planning tree for " + g.fields.title}
-        onClick={() => go("Goal Grid", g.id)}
-      >
-        <GridNine />
-      </button>
+      {!gridFirst && gridButton}
     </div>
   );
 }
@@ -307,7 +321,7 @@ export function Goals({ go }: { go: Go }) {
       </div>
       {of("goal").map((g) => (
         <div key={g.id}>
-          <Goal g={g} go={go} />
+          <Goal g={g} go={go} gridFirst />
           <p>{g.fields.notes}</p>
         </div>
       ))}

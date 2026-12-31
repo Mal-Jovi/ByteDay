@@ -107,11 +107,11 @@ export function Progress({ go }: { go: Go }) {
           <dd>{report.task}</dd>
         </div>
         <div>
-          <dt>Action steps</dt>
+          <dt>Goal actions</dt>
           <dd>{report.step}</dd>
         </div>
         <div>
-          <dt>Milestones</dt>
+          <dt>Other goals</dt>
           <dd>{report.milestone}</dd>
         </div>
         <div>
@@ -265,8 +265,8 @@ function Trend({
           <th scope="col">Week ending</th>
           <th scope="col">Routine check-ins</th>
           <th scope="col">Tasks</th>
-          <th scope="col">Steps</th>
-          <th scope="col">Milestones</th>
+          <th scope="col">Goal actions</th>
+          <th scope="col">Other goals</th>
           <th scope="col">Reflections</th>
         </tr>
       </thead>

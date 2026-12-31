@@ -74,10 +74,10 @@ export const checked = (r: Row, day: string) =>
 export const titles = {
   goal: "goal",
   area: "supporting area",
-  step: "action step",
+  step: "goal action",
   task: "task",
   routine: "routine",
-  milestone: "milestone",
+  milestone: "other goal",
   check: "routine log",
   journal: "reflection",
 };

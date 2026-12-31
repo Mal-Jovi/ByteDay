@@ -545,7 +545,7 @@ footer .app-version {
   align-items: center;
 }
 .line > :first-child,
-.item > :first-child:not(.box),
+.item > :first-child:not(.box, .goal-grid-link),
 .name {
   margin-right: auto;
 }
@@ -1288,6 +1288,13 @@ label .dropdown-trigger {
   margin-right: 0;
 }
 
+.goal-actions h3 {
+  margin: 20px 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
 .first-area {
   color: var(--accent);
   margin-top: 12px;

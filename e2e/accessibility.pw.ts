@@ -221,6 +221,103 @@ test("the tree has one tab stop, navigates across squares and edits linked areas
   await expect(preview.locator('[data-state="complete"]')).toHaveCount(0);
 });
 
+test("Goals opens its grid before the name and lists goal actions by area and date", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const title = page.getByRole("textbox", { name: "Title" });
+  const date = page.getByLabel("Target date");
+  const save = async (name: string, value?: string) => {
+    await title.fill(name);
+    if (value) await date.fill(value);
+    await button("Done").click();
+  };
+  await page.getByRole("button", { name: /Start on this device/ }).click();
+  await button("Goals").click();
+  await button("New goal").click();
+  await save("Training");
+  const shortcut = button("Open planning tree for Training");
+  const icon = (await shortcut.boundingBox())!;
+  expect(icon.x + icon.width).toBeLessThan(
+    (await button("Training").boundingBox())!.x,
+  );
+  await shortcut.focus();
+  await page.keyboard.press("Tab");
+  await expect(button("Training")).toBeFocused();
+  await expect(
+    page.getByRole("heading", { name: "Other goals" }),
+  ).toBeVisible();
+  await button("Add other goal").click();
+  await expect(
+    page.getByRole("dialog", { name: "New other goal" }),
+  ).toBeVisible();
+  await save("Plan a hike");
+  await shortcut.click();
+
+  await button("Area 1 · Add").click();
+  await save("Strength");
+  await button("Area 2 · Add").click();
+  await save("balance");
+  for (const [area, slot, action, target] of [
+    [1, 1, "Stretch", ""],
+    [1, 2, "Lift", "2027-01-10"],
+    [1, 3, "Warm up", "2026-12-27"],
+    [2, 1, "Practise", "2027-02-14"],
+    [3, 1, "Walk", ""],
+  ] as const) {
+    await button(`Area ${area}, action ${slot} · Add`).click();
+    await expect(
+      page.getByRole("dialog", { name: "New goal action" }),
+    ).toBeVisible();
+    await save(action, target);
+  }
+  const actions = page.getByRole("region", { name: "Goal actions" });
+  await expect(actions.getByRole("heading", { level: 3 })).toHaveText([
+    "Area 3",
+    "balance",
+    "Strength",
+  ]);
+  const names = actions.getByRole("button");
+  await expect(names).toHaveText([
+    "Walk",
+    "Practise",
+    "Warm up",
+    "Lift",
+    "Stretch",
+  ]);
+  await button("Stretch").click();
+  await expect(
+    page.getByRole("dialog", { name: "Edit goal action" }),
+  ).toBeVisible();
+  await date.fill("2027-01-05");
+  await button("Done").click();
+  await expect(names).toHaveText([
+    "Walk",
+    "Practise",
+    "Warm up",
+    "Stretch",
+    "Lift",
+  ]);
+  await actions.getByRole("checkbox", { name: "Warm up" }).click();
+  await expect(actions.getByText("1 / 5")).toBeVisible();
+  await button("Area 1 · Strength").focus();
+  await button("Area detail").click();
+  await expect(page.locator(".area-detail .name")).toHaveText([
+    "Warm up",
+    "Stretch",
+    "Lift",
+  ]);
+  await button("Daily Plan").click();
+  await expect(
+    page.getByRole("heading", { name: "Other goals" }),
+  ).toBeVisible();
+  await button("Progress").click();
+  await expect(page.locator(".summary")).toContainText("Goal actions");
+  await expect(page.locator(".summary")).toContainText("Other goals");
+});
+
 test("weekly history excludes pre-start days and drills down from a longer period", async ({
   page,
 }) => {

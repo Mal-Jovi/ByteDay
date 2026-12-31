@@ -20,7 +20,7 @@ On a Mac, **Apple menu → About This Mac** shows your chip or processor. Once B
 
 1. On the welcome screen, choose **Start on this device**. Your planner saves to this computer and works offline.
 2. On **Today**, choose **New task** and give it a title. For something you want to repeat, add a routine in **Daily Plan**. Check it off on Today when you’re done.
-3. For a longer project, create a goal in **Goals** and open its **Goal Grid**. Name an area around the center, then add a small action in its matching outer square. Completed actions count toward the goal’s progress.
+3. For a longer project, create a goal in **Goals** and open its **Goal Grid**. Name an area around the center, then add a small action in its matching outer square. Below the grid, **Goal actions** groups actions by area in alphabetical order. Each area shows the earliest target dates first and undated actions last. Completed actions count toward the goal’s progress. Use **Other goals** for goals that don’t need a grid of their own.
 
 At the end of the day, **Journal** gives you space for a reflection. **Progress** lets you look back at routines and completed work over a week, month, or quarter.
 
