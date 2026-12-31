@@ -545,7 +545,7 @@ footer .app-version {
   align-items: center;
 }
 .line > :first-child,
-.item > :first-child:not(.box, .goal-grid-link),
+.item > :first-child:not(.box),
 .name {
   margin-right: auto;
 }
@@ -1806,9 +1806,40 @@ label .dropdown-trigger {
   white-space: nowrap;
   font-weight: 600;
 }
-.today-heading .grid-caption small {
+.active-grid .grid-caption small {
   margin: 0;
   font-size: 12px;
+}
+.goal-previews {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.goal-previews li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+}
+.goal-previews .active-grid {
+  max-width: none;
+  margin-left: -9px;
+}
+.goal-previews .grid-caption strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.edit-goal {
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .goal-previews li:not(:hover, :focus-within) .edit-goal {
+    opacity: 0;
+  }
 }
 .today-heading > .primary {
   flex: none;

@@ -127,7 +127,7 @@ function App() {
                   {page === "Today" ? (
                     <Today go={go} goal={goal} palette={palette} />
                   ) : page === "Goals" ? (
-                    <Goals go={go} />
+                    <Goals go={go} goal={goal} />
                   ) : page === "Goal Grid" ? (
                     <Chart go={go} goal={goal} />
                   ) : page === "Daily Plan" ? (

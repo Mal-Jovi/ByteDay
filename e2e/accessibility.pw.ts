@@ -34,10 +34,9 @@ test("keyboard entry, chart progress, modal focus and rating selection", async (
   await page.keyboard.type("Evening walk");
   await page.keyboard.press("Enter");
   await expect(button("New goal")).toBeFocused();
-  await expect(
-    page.getByRole("progressbar", { name: "Evening walk progress" }),
-  ).toHaveAttribute("aria-valuetext", "No actions planned");
-  await button("Open planning tree for Evening walk").press("Enter");
+  const preview = page.getByTitle("Open goal grid for Evening walk");
+  await expect(preview).toContainText("No actions planned");
+  await preview.press("Enter");
   await expect(
     page.getByRole("group", { name: "Planning tree" }).getByRole("button"),
   ).toHaveCount(81);
@@ -121,7 +120,10 @@ test("the tree has one tab stop, navigates across squares and edits linked areas
     await page.getByRole("textbox", { name: "Title" }).fill(name);
     await button("Done").click();
   }
-  await button("Open planning tree for First").click();
+  await page
+    .getByTitle("Open goal grid for First", { exact: true })
+    .locator(".grid-miniature")
+    .click();
   const tree = page.getByRole("group", { name: "Planning tree" });
   const cell = (index: number) =>
     tree.locator('[data-position="' + index + '"]');
@@ -193,6 +195,16 @@ test("the tree has one tab stop, navigates across squares and edits linked areas
   await page.getByRole("option", { name: "Second", exact: true }).click();
   await expect(cell(40)).toHaveAttribute("tabindex", "0");
   await expect(cell(10)).toHaveText("Area 1");
+  await button("Goals").click();
+  const grids = page.getByRole("list", { name: "Goal grids" });
+  await expect(grids.getByRole("listitem")).toHaveCount(2);
+  await expect(grids.getByTitle("Open goal grid for First")).toContainText(
+    "Goal grid",
+  );
+  const second = grids.getByTitle("Open goal grid for Second");
+  await expect(second).toContainText("Active grid");
+  await second.getByText("Second", { exact: true }).click();
+  await expect(cell(40)).toHaveText("Second");
   await button("Today").click();
   const preview = page.getByRole("button", { name: /Active grid/ });
   await expect(preview).toContainText("Second");
@@ -221,7 +233,7 @@ test("the tree has one tab stop, navigates across squares and edits linked areas
   await expect(preview.locator('[data-state="complete"]')).toHaveCount(0);
 });
 
-test("Goals opens its grid before the name and lists goal actions by area and date", async ({
+test("Goal previews keep editing separate and list goal actions by area and date", async ({
   page,
 }) => {
   await page.goto("/");
@@ -238,14 +250,20 @@ test("Goals opens its grid before the name and lists goal actions by area and da
   await button("Goals").click();
   await button("New goal").click();
   await save("Training");
-  const shortcut = button("Open planning tree for Training");
-  const icon = (await shortcut.boundingBox())!;
-  expect(icon.x + icon.width).toBeLessThan(
-    (await button("Training").boundingBox())!.x,
-  );
+  const shortcut = page.getByTitle("Open goal grid for Training");
+  await expect(shortcut.locator("[data-state]")).toHaveCount(81);
   await shortcut.focus();
   await page.keyboard.press("Tab");
-  await expect(button("Training")).toBeFocused();
+  const edit = button("Edit goal Training");
+  await expect(edit).toBeFocused();
+  await edit.press("Enter");
+  await expect(
+    page.getByRole("dialog", { name: "Edit goal", exact: true }),
+  ).toBeVisible();
+  await page.getByLabel("Why does this matter?").fill("Train for a race");
+  await button("Done").click();
+  await expect(page.getByText("Train for a race")).toHaveCount(0);
+  await audit(page);
   await expect(
     page.getByRole("heading", { name: "Other goals" }),
   ).toBeVisible();
@@ -254,7 +272,10 @@ test("Goals opens its grid before the name and lists goal actions by area and da
     page.getByRole("dialog", { name: "New other goal" }),
   ).toBeVisible();
   await save("Plan a hike");
-  await shortcut.click();
+  await shortcut.getByText("Training", { exact: true }).click();
+  await expect(
+    page.getByRole("combobox", { name: "Goal", exact: true }),
+  ).toHaveText("Training");
 
   await button("Area 1 · Add").click();
   await save("Strength");
@@ -309,6 +330,10 @@ test("Goals opens its grid before the name and lists goal actions by area and da
     "Stretch",
     "Lift",
   ]);
+  await button("Goals").click();
+  await expect(shortcut).toContainText("1 of 5 actions complete");
+  await expect(shortcut.locator('[data-state="complete"]')).toHaveCount(1);
+  await expect(shortcut.locator('[data-state="planned"]')).toHaveCount(4);
   await button("Daily Plan").click();
   await expect(
     page.getByRole("heading", { name: "Other goals" }),
@@ -659,9 +684,7 @@ test("switching goal grids preserves the Windows frame and scroll position", asy
     await page.getByRole("textbox", { name: "Title" }).fill(name);
     await page.getByRole("button", { name: "Done", exact: true }).click();
   }
-  await page
-    .getByRole("button", { name: "Open planning tree for First grid" })
-    .click();
+  await page.getByTitle("Open goal grid for First grid").click();
   const pane = page.locator(".scroll");
   const position = () =>
     pane.evaluate((el) => ({

@@ -1,7 +1,22 @@
 import { cells } from "./gridLayout";
 import { done, type Row, useApp } from "./store";
 
-export function ActiveGrid({ goal, open }: { goal: Row; open: () => void }) {
+export function activeGridGoal(goals: Row[], selected: string) {
+  return (
+    goals.find((g) => g.id === selected && !done(g)) ??
+    goals.find((g) => !done(g))
+  );
+}
+
+export function ActiveGrid({
+  goal,
+  open,
+  active = true,
+}: {
+  goal: Row;
+  open: () => void;
+  active?: boolean;
+}) {
   const { of } = useApp();
   const slots = new Map(
     of("step")
@@ -37,7 +52,9 @@ export function ActiveGrid({ goal, open }: { goal: Row; open: () => void }) {
         ))}
       </span>
       <span className="grid-caption">
-        <small>Active grid</small>
+        <small>
+          {done(goal) ? "Completed grid" : active ? "Active grid" : "Goal grid"}
+        </small>
         <strong>{goal.fields.title}</strong>
         <small>
           {slots.size

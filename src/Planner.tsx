@@ -22,7 +22,7 @@ import {
   titles,
 } from "./store";
 import { eligible, routineStart } from "./history";
-import { ActiveGrid } from "./ActiveGrid";
+import { ActiveGrid, activeGridGoal } from "./ActiveGrid";
 import { Landscape } from "./Landscape";
 export type Route =
   | "Today"
@@ -175,7 +175,7 @@ export function Today({
 }) {
   const { of, today, edit, find } = useApp();
   const goals = of("goal").filter((g) => !done(g));
-  const activeGoal = goals.find((g) => g.id === goal) || goals[0];
+  const activeGoal = activeGridGoal(goals, goal);
   const tasks = of("task")
     .filter(
       (t) =>
@@ -260,33 +260,14 @@ export function Today({
     </>
   );
 }
-export function Goal({
-  g,
-  go,
-  gridFirst = false,
-}: {
-  g: Row;
-  go: Go;
-  gridFirst?: boolean;
-}) {
+export function Goal({ g, go }: { g: Row; go: Go }) {
   const { of, edit } = useApp();
   const planned = of("step").filter(
     (s) => s.fields.goal === g.id && !s.conflicts.length,
   );
   const count = planned.filter(done).length;
-  const gridButton = (
-    <button
-      className="goal-grid-link"
-      title="Open goal grid"
-      aria-label={"Open planning tree for " + g.fields.title}
-      onClick={() => go("Goal Grid", g.id)}
-    >
-      <GridNine />
-    </button>
-  );
   return (
     <div className="item goal">
-      {gridFirst && gridButton}
       <button className="name" onClick={() => edit(g)}>
         {done(g) && <Check />}
         {g.fields.title}
@@ -307,25 +288,47 @@ export function Goal({
           ? count + " / " + planned.length + " planned"
           : "No actions planned"}
       </small>
-      {!gridFirst && gridButton}
+      <button
+        title="Open goal grid"
+        aria-label={"Open planning tree for " + g.fields.title}
+        onClick={() => go("Goal Grid", g.id)}
+      >
+        <GridNine />
+      </button>
     </div>
   );
 }
-export function Goals({ go }: { go: Go }) {
-  const { of } = useApp();
+export function Goals({ go, goal }: { go: Go; goal: string }) {
+  const { of, edit } = useApp();
+  const goals = of("goal");
+  const active = activeGridGoal(goals, goal);
   return (
     <>
       <div className="line">
         <h1>Goals</h1>
         <Add kind="goal" />
       </div>
-      {of("goal").map((g) => (
-        <div key={g.id}>
-          <Goal g={g} go={go} gridFirst />
-          <p>{g.fields.notes}</p>
-        </div>
-      ))}
-      {!of("goal").length && (
+      {goals.length ? (
+        <ul className="goal-previews" aria-label="Goal grids">
+          {goals.map((g) => (
+            <li key={g.id}>
+              <ActiveGrid
+                goal={g}
+                active={g.id === active?.id}
+                open={() => go("Goal Grid", g.id)}
+              />
+              <button
+                className="edit-goal"
+                title="Edit goal"
+                aria-label={"Edit goal " + g.fields.title}
+                onClick={() => edit(g)}
+              >
+                <PencilSimple aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
         <p>
           Create a long-term goal, then open its grid to map out the areas you
           want to work on.
