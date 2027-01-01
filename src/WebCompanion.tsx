@@ -16,11 +16,49 @@ type Status = {
 };
 
 import type { Operation } from "./hostRequests";
+
+const pendingLabels = {
+  start: "Starting…",
+  stop: "Stopping…",
+  decide: "Updating…",
+};
+
+function PairingPlaceholder({ login }: { login: boolean }) {
+  return (
+    <div className="companion-address">
+      <svg
+        aria-hidden="true"
+        className="companion-placeholder"
+        width="176"
+        height="176"
+        viewBox="0 0 176 176"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="3"
+        strokeLinecap="round"
+      >
+        <path d="M42 18H24Q18 18 18 24V42 M134 18H152Q158 18 158 24V42 M18 134V152Q18 158 24 158H42 M158 134V152Q158 158 152 158H134" />
+        {!login && <path className="companion-scan" d="M32 88H144" />}
+      </svg>
+      <div>
+        <strong>
+          {login ? "Sign-in required" : "Starting private hosting…"}
+        </strong>
+        <p>
+          {login
+            ? "Sign in to Tailscale in your browser to continue."
+            : "Your QR code will appear here when the connection is ready."}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export function WebCompanion({
   onRequest,
 }: { onRequest?: (op: Operation) => Promise<boolean> } = {}) {
   const [status, setStatus] = useState<Status>();
-  const [pending, setPending] = useState("");
+  const [pending, setPending] = useState<keyof typeof pendingLabels | "">("");
   const [port, setPort] = useState("");
   const [origin, setOrigin] = useState("");
   const [error, setError] = useState("");
@@ -33,15 +71,7 @@ export function WebCompanion({
     decision?: Decision,
   ) {
     const id = ++request.current;
-    if (action !== "status") {
-      setPending(
-        action === "start"
-          ? "Starting…"
-          : action === "stop"
-            ? "Stopping…"
-            : "Updating…",
-      );
-    }
+    if (action !== "status") setPending(action);
     try {
       const result = await invoke<Status>(
         "companion_" + action,
@@ -99,6 +129,10 @@ export function WebCompanion({
   }, [listening, pending]);
 
   const failure = error || status?.error;
+  const starting =
+    builtin &&
+    !status?.access &&
+    (pending === "start" || (!pending && !failure && status?.connecting));
   async function signIn() {
     try {
       await invoke("companion_login");
@@ -115,7 +149,7 @@ export function WebCompanion({
         <Desktop aria-hidden="true" />
         <div>
           <small role="status">
-            {pending ||
+            {(pending && pendingLabels[pending]) ||
               (status?.login
                 ? "Waiting for Tailscale sign-in"
                 : status?.connecting
@@ -247,6 +281,7 @@ export function WebCompanion({
           </button>
         )
       )}
+      {starting && <PairingPlaceholder login={!!status?.login} />}
       {status?.access && (
         <CompanionAccess
           access={status.access}

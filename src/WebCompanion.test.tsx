@@ -205,14 +205,33 @@ it("keeps built-in hosting off until requested and can stop during login", async
   expect(send).toHaveBeenCalledTimes(1);
   expect(screen.queryByLabelText("Port")).toBeNull();
   expect(screen.queryByLabelText(/Private HTTPS/)).toBeNull();
+  expect(screen.queryByText(/Starting private hosting/)).toBeNull();
   fireEvent.click(start);
+  expect(screen.getByText(/Starting private hosting/)).toBeTruthy();
   const signIn = await screen.findByText("Sign in to Tailscale");
+  expect(screen.getByText("Sign-in required")).toBeTruthy();
+  expect(screen.queryByText(/Starting private hosting/)).toBeNull();
   expect(screen.queryByRole("img")).toBeNull();
   fireEvent.click(signIn);
   expect(send).toHaveBeenLastCalledWith("companion_login");
   fireEvent.click(screen.getByText("Stop hosting"));
   await screen.findByText("Start hosting");
+  expect(screen.queryByText("Sign-in required")).toBeNull();
   expect(send).toHaveBeenLastCalledWith("companion_stop", undefined);
+});
+
+it("removes the QR placeholder if the helper fails to start", async () => {
+  send
+    .mockResolvedValueOnce({ ...off, builtin: true })
+    .mockRejectedValueOnce("Helper unavailable");
+  render(<WebCompanion />);
+  fireEvent.click(await screen.findByText("Start hosting"));
+  expect(screen.getByText(/Starting private hosting/)).toBeTruthy();
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Helper unavailable",
+  );
+  expect(screen.queryByText(/Starting private hosting/)).toBeNull();
+  expect(screen.queryByRole("img")).toBeNull();
 });
 
 it("presents the QR only after the built-in node is ready and clears it on failure", async () => {
@@ -225,8 +244,10 @@ it("presents the QR only after the built-in node is ready and clears it on failu
   await act(async () => {
     render(<WebCompanion />);
   });
+  expect(screen.getByText(/Starting private hosting/)).toBeTruthy();
   expect(screen.queryByRole("img")).toBeNull();
   await act(async () => vi.advanceTimersByTimeAsync(2000));
+  expect(screen.queryByText(/Starting private hosting/)).toBeNull();
   expect(screen.getByRole("img", { name: /QR code/ })).toBeTruthy();
   await act(async () => vi.advanceTimersByTimeAsync(2000));
   expect(screen.queryByRole("img")).toBeNull();
