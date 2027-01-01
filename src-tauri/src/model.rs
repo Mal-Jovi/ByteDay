@@ -38,6 +38,17 @@ pub struct Edit {
     #[serde(default)]
     pub resolve: bool,
 }
+pub(crate) fn valid_slot(kind: &str, slot: &str) -> bool {
+    let valid = |s: &str| matches!(s, "0" | "1" | "2" | "3" | "5" | "6" | "7" | "8");
+    match kind {
+        "area" => valid(slot),
+        "step" => slot
+            .split_once('-')
+            .is_some_and(|(a, b)| valid(a) && valid(b)),
+        _ => false,
+    }
+}
+
 impl Event {
     pub fn check(&self) -> Result<()> {
         self.check_metadata()?;
@@ -114,16 +125,7 @@ impl Event {
             }
             "step" | "area" => {
                 let slot = field("slot")?;
-                let valid = |s: &str| matches!(s, "0" | "1" | "2" | "3" | "5" | "6" | "7" | "8");
-                ensure!(
-                    if self.kind == "area" {
-                        valid(slot)
-                    } else {
-                        slot.split_once('-')
-                            .is_some_and(|(a, b)| valid(a) && valid(b))
-                    },
-                    "Invalid chart slot"
-                );
+                ensure!(valid_slot(&self.kind, slot), "Invalid chart slot");
                 format!("{}/{slot}", reference("goal")?)
             }
             _ => return Ok(()),

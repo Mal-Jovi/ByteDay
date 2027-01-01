@@ -191,10 +191,15 @@ impl Reader {
                         break;
                     }
                     let item = if row.deleted {
-                        if snap.reset {
+                        // A cleared cell still has history. Only editors need its
+                        // revision, never the deleted goal link, text or dates.
+                        if role == Role::Full && matches!(row.kind.as_str(), "area" | "step") {
+                            json!({"removed":row.id,"slotRevision":revision(&row.heads)})
+                        } else if snap.reset {
                             continue;
+                        } else {
+                            json!({"removed":row.id})
                         }
-                        json!({"removed":row.id})
                     } else {
                         project(row)
                     };

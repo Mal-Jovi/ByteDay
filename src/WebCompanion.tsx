@@ -97,7 +97,7 @@ export function WebCompanion() {
       </div>
       <p>
         Approved browsers can read your planner, private journal and photos.
-        Full planner also allows changes to daily planning records. Quitting
+        Full planner also allows edits to daily plans, goals and grids. Quitting
         ByteDay, switching workspaces or restoring history stops the host.
       </p>
       <details>

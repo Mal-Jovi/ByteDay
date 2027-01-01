@@ -46,6 +46,9 @@ enum Kind {
     Task,
     Routine,
     Milestone,
+    Goal,
+    Area,
+    Step,
 }
 impl Kind {
     fn name(self) -> &'static str {
@@ -53,8 +56,22 @@ impl Kind {
             Self::Task => "task",
             Self::Routine => "routine",
             Self::Milestone => "milestone",
+            Self::Goal => "goal",
+            Self::Area => "area",
+            Self::Step => "step",
         }
     }
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Grid {
+    goal: Uuid,
+    slot: String,
+    parent: String,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    area: Option<String>,
+    reuse: bool,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -71,6 +88,8 @@ enum Change {
         editor: Uuid,
         id: Uuid,
         kind: Kind,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        grid: Option<Grid>,
         #[serde(deserialize_with = "Deserialize::deserialize")]
         expected: Option<String>,
         title: String,
@@ -82,6 +101,8 @@ enum Change {
     Complete {
         id: Uuid,
         kind: Kind,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        grid: Option<Grid>,
         expected: String,
         done: bool,
     },
@@ -89,11 +110,15 @@ enum Change {
         editor: Option<Uuid>,
         id: Uuid,
         kind: Kind,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        grid: Option<Grid>,
         expected: String,
     },
     Restore {
         id: Uuid,
         kind: Kind,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        grid: Option<Grid>,
         expected: String,
     },
     Check {
@@ -144,6 +169,44 @@ fn edit_base(
         resolve: false,
     })
 }
+fn slot_id(kind: &str, goal: Uuid, slot: &str) -> Uuid {
+    Uuid::new_v5(
+        &Uuid::NAMESPACE_URL,
+        format!("{kind}/{goal}/{slot}").as_bytes(),
+    )
+}
+
+// Validate the exact displayed cell. Never pick a different free slot when
+// an edit races an import, a desktop save or another browser.
+fn grid_guard(db: &Connection, kind: Kind, id: Uuid, grid: Option<&Grid>) -> Result<()> {
+    let Some(grid) = grid else {
+        return if matches!(kind, Kind::Area | Kind::Step) {
+            Err(INVALID)
+        } else {
+            Ok(())
+        };
+    };
+    if !crate::model::valid_slot(kind.name(), &grid.slot)
+        || id != slot_id(kind.name(), grid.goal, &grid.slot)
+    {
+        return Err(INVALID);
+    }
+    let changed = || Failure(StatusCode::CONFLICT, "parent");
+    let goal = row(db, grid.goal)?.ok_or_else(changed)?;
+    if goal.deleted || goal.kind != "goal" || reader::revision(&goal.heads) != grid.parent {
+        return Err(changed());
+    }
+    if let Some((area, _)) = grid.slot.split_once('-') {
+        let current = row(db, slot_id("area", grid.goal, area))?;
+        if current.map(|r| reader::revision(&r.heads)) != grid.area {
+            return Err(changed());
+        }
+    } else if grid.area.is_some() {
+        return Err(INVALID);
+    }
+    Ok(())
+}
+
 fn mark(edit: &mut Edit, done: bool, day: &str) {
     edit.fields
         .insert("done".into(), if done { "yes" } else { "no" }.into());
@@ -155,6 +218,7 @@ fn intent(db: &Connection, change: &Change, today: &str) -> Result<Edit> {
     match change {
         Change::Save {
             editor: _,
+            grid,
             id,
             kind,
             expected,
@@ -166,47 +230,88 @@ fn intent(db: &Connection, change: &Change, today: &str) -> Result<Edit> {
             if title.trim().is_empty()
                 || title.len() > 4096
                 || notes.len() > 65536
-                || (!date.is_empty() && (!reader::day(date) || *kind == Kind::Routine))
-                || (expected.is_none() && id.get_version_num() != 4)
+                || (!date.is_empty()
+                    && (!reader::day(date) || matches!(kind, Kind::Routine | Kind::Area)))
+                || (expected.is_none() && grid.is_none() && id.get_version_num() != 4)
             {
                 return Err(INVALID);
             }
-            let mut edit = edit_base(db, *id, kind.name(), expected.as_deref(), false)?;
-            if let Some(parent) = goal {
-                if !row(db, *parent)?.is_some_and(|r| r.kind == "goal" && !r.deleted) {
-                    return Err(Failure(StatusCode::CONFLICT, "goal"));
+            grid_guard(db, *kind, *id, grid.as_ref())?;
+            let reuse = grid.as_ref().is_some_and(|g| g.reuse);
+            if (reuse && expected.is_none())
+                || (goal.is_some() && (grid.is_some() || *kind == Kind::Goal))
+            {
+                return Err(INVALID);
+            }
+            let mut edit = edit_base(db, *id, kind.name(), expected.as_deref(), reuse)?;
+            if let Some(grid) = grid {
+                edit.fields.insert("goal".into(), grid.goal.to_string());
+                edit.fields.insert("slot".into(), grid.slot.clone());
+                if reuse && *kind == Kind::Step {
+                    mark(&mut edit, false, today)
                 }
+            } else if *kind != Kind::Goal {
+                if let Some(parent) = goal {
+                    // A deleted goal can leave linked records behind. Keep an
+                    // existing link intact, but reject new links to missing goals.
+                    let key = parent.to_string();
+                    let unchanged =
+                        row(db, *id)?.is_some_and(|r| r.fields.get("goal") == Some(&key));
+                    if !unchanged
+                        && !row(db, *parent)?.is_some_and(|r| r.kind == "goal" && !r.deleted)
+                    {
+                        return Err(Failure(StatusCode::CONFLICT, "goal"));
+                    }
+                }
+                edit.fields.insert(
+                    "goal".into(),
+                    goal.map(|g| g.to_string()).unwrap_or_default(),
+                );
             }
             edit.fields.insert("title".into(), title.clone());
             edit.fields.insert("notes".into(), notes.clone());
-            edit.fields.insert(
-                "goal".into(),
-                goal.map(|g| g.to_string()).unwrap_or_default(),
-            );
-            if *kind != Kind::Routine {
+            if *kind == Kind::Routine {
+                if edit.heads.is_empty() {
+                    edit.fields.insert("start".into(), today.to_owned());
+                }
+            } else if *kind != Kind::Area {
                 edit.fields.insert("date".into(), date.clone());
-            } else if edit.heads.is_empty() {
-                edit.fields.insert("start".into(), today.to_owned());
             }
             Ok(edit)
         }
         Change::Complete {
             id,
             kind,
+            grid,
             expected,
             done,
         } => {
-            if *kind == Kind::Routine {
+            if matches!(kind, Kind::Routine | Kind::Area) || grid.as_ref().is_some_and(|g| g.reuse)
+            {
                 return Err(INVALID);
             }
+            grid_guard(db, *kind, *id, grid.as_ref())?;
             let mut edit = edit_base(db, *id, kind.name(), Some(expected), false)?;
             mark(&mut edit, *done, today);
             Ok(edit)
         }
         Change::Delete {
-            id, kind, expected, ..
+            id,
+            kind,
+            grid,
+            expected,
+            ..
         }
-        | Change::Restore { id, kind, expected } => {
+        | Change::Restore {
+            id,
+            kind,
+            grid,
+            expected,
+        } => {
+            if grid.as_ref().is_some_and(|g| g.reuse) {
+                return Err(INVALID);
+            }
+            grid_guard(db, *kind, *id, grid.as_ref())?;
             let restoring = matches!(change, Change::Restore { .. });
             let mut edit = edit_base(db, *id, kind.name(), Some(expected), restoring)?;
             edit.deleted = !restoring;
