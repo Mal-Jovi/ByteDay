@@ -147,3 +147,47 @@ it("denies pending requests and revokes connected browsers by their native IDs",
   await act(async () => {});
   expect(screen.queryByText("Revoke all access")).toBeNull();
 });
+
+it.each(["opened", "expired"])(
+  "dispatches a desktop action only for a matching accepted ticket (%s)",
+  async (state) => {
+    const status = (stage: string) => ({
+      ...off,
+      listening: true,
+      access: {
+        ...access,
+        browsers: [
+          {
+            ...request,
+            role: "full",
+            code: null,
+            request:
+              stage === "expired"
+                ? null
+                : { ticket: "one", operation: "backup", state: stage },
+          },
+        ],
+      },
+    });
+    const native = vi.fn().mockResolvedValue(true);
+    send
+      .mockResolvedValueOnce(status("pending"))
+      .mockResolvedValueOnce(status(state))
+      .mockResolvedValueOnce(status("finished"));
+    render(<WebCompanion onRequest={native} />);
+    const button = await screen.findByText("Allow · SQLite backup");
+    expect(native).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(button));
+    if (state === "opened") {
+      expect(native).toHaveBeenCalledWith("backup");
+      expect(send).toHaveBeenLastCalledWith("companion_decide", {
+        decision: {
+          id: request.id,
+          ticket: "one",
+          action: "respond",
+          state: "finished",
+        },
+      });
+    } else expect(native).not.toHaveBeenCalled();
+  },
+);

@@ -9,6 +9,7 @@ import { PhotoViewer } from "../src/PhotoViewer";
 import { JournalEditor } from "./JournalEditor";
 import { command, type Writer, type JournalChange } from "./edits";
 type Props = {
+  resolve: (id: string) => void;
   api?: Writer;
   disabled: boolean;
   planner: Planner;
@@ -28,6 +29,7 @@ export type Contents = {
   next: string | null;
 };
 export function Reflection({
+  resolve,
   api,
   disabled,
   planner,
@@ -140,7 +142,12 @@ export function Reflection({
         <p role="status">Loading reflection…</p>
       ) : (
         <>
-          {entry?.conflict && <p>Review this reflection on desktop.</p>}
+          {entry?.conflict &&
+            (api ? (
+              <button onClick={() => resolve(entry.id)}>Review conflict</button>
+            ) : (
+              <p>Review this reflection on desktop.</p>
+            ))}
           {!entry ? (
             <p>
               {today ? "What went well today?" : "No reflection for this date."}

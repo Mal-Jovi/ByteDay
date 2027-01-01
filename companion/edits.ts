@@ -40,6 +40,14 @@ export type JournalChange = {
   };
 };
 export type Intent =
+  | {
+      type: "resolve";
+      id: string;
+      expected: string;
+      fields: import("../src/model").Fields;
+      deleted: boolean;
+    }
+  | { type: "recover"; id: string; expected: string }
   | JournalChange
   | Details
   | (Target & { type: "complete"; done: boolean })
@@ -122,6 +130,7 @@ export class SaveError extends Error {
     super(
       (
         {
+          dependency: "Restore the parent goal or routine first.",
           photo: "The desktop couldn’t verify this photo. Try another image.",
           title: "Enter a title to save.",
           stale:
@@ -178,6 +187,7 @@ export function writer(session: Session, expired: () => void) {
     }
   }
   return {
+    recovery: <T>(body: unknown) => post<T>("recovery", body),
     drafts: async (discard?: string) =>
       (await post<{ drafts: Draft[] }>("drafts", { discard })).drafts,
     remember: (draft: Draft) => post("draft", draft),

@@ -248,7 +248,7 @@ impl Reader {
                     }
                     _ => None,
                 };
-                json!({"cursor":at,"next":next,"reset":snap.reset,"role":role,"day":Local::now().date_naive().to_string(),
+                json!({"platform":std::env::consts::OS,"cursor":at,"next":next,"reset":snap.reset,"role":role,"day":Local::now().date_naive().to_string(),
                     "sync":{"phase":snap.phase,"pending":snap.pending,"compact":compact},"changes":changes})
             }
             "journal" | "photos"

@@ -11,7 +11,7 @@ export type SyncPhase =
   | "pending"
   | "synced";
 
-const labels: Record<SyncPhase, string> = {
+export const labels: Record<SyncPhase, string> = {
   local: "Local only",
   queued: "Sync queued",
   checking: "Checking folder…",

@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use uuid::Uuid;
 
-pub(super) type Changed = Arc<dyn Fn() + Send + Sync>;
+pub(super) type Changed = Arc<dyn Fn(bool) + Send + Sync>;
 pub(super) type Response = (StatusCode, Value);
 type Result<T> = std::result::Result<T, Failure>;
 #[derive(Debug)]
@@ -195,6 +195,16 @@ impl Reflection {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 enum Change {
+    Resolve {
+        id: Uuid,
+        expected: String,
+        fields: Fields,
+        deleted: bool,
+    },
+    Recover {
+        id: Uuid,
+        expected: String,
+    },
     Journal {
         entry: Box<Reflection>,
     },
@@ -330,6 +340,13 @@ fn mark(edit: &mut Edit, done: bool, day: &str) {
 
 fn intent(db: &Connection, change: &Change, today: &str) -> Result<Edit> {
     match change {
+        Change::Resolve {
+            id,
+            expected,
+            fields,
+            deleted,
+        } => resolution(db, *id, expected, Some((fields, *deleted))),
+        Change::Recover { id, expected } => resolution(db, *id, expected, None),
         Change::Journal { .. } => Err(INVALID),
         Change::Save {
             editor: _,
@@ -477,6 +494,9 @@ pub(super) struct Access {
     pub changed: Option<Changed>,
 }
 
+mod recovery;
+use recovery::resolution;
+pub(super) use recovery::MergeDraft;
 impl Access {
     pub fn handle(&self, path: &str, bytes: &[u8]) -> Response {
         match self.dispatch(path, bytes) {
@@ -486,6 +506,9 @@ impl Access {
     }
     fn dispatch(&self, path: &str, bytes: &[u8]) -> Result<Value> {
         self.pairing.full(&self.token, &self.csrf, |_| ())?;
+        if path == "recovery" {
+            return self.recovery(decode(bytes)?);
+        }
         if path == "drafts" {
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
@@ -495,9 +518,9 @@ impl Access {
             let q: Query = decode(bytes)?;
             return self.pairing.full(&self.token, &self.csrf, |drafts| {
                 if let Some(key) = q.discard {
-                    drafts.remove(&key);
+                    drafts.edits.remove(&key);
                 }
-                Ok(json!({"drafts":drafts.values().collect::<Vec<_>>()}))
+                Ok(json!({"drafts":drafts.edits.values().collect::<Vec<_>>()}))
             })?;
         }
         let command: Command = decode(bytes)?;
@@ -519,10 +542,10 @@ impl Access {
                 return Err(INVALID);
             };
             return self.pairing.full(&self.token, &self.csrf, |drafts| {
-                if !drafts.contains_key(&editor) && drafts.len() >= 8 {
+                if !drafts.edits.contains_key(&editor) && drafts.edits.len() >= 8 {
                     return Err(Failure(StatusCode::TOO_MANY_REQUESTS, "drafts"));
                 }
-                drafts.insert(editor, command.clone());
+                drafts.edits.insert(editor, command.clone());
                 Ok(json!({}))
             })?;
         }
@@ -603,22 +626,32 @@ impl Access {
             .full(&self.token, &self.csrf, |drafts| -> Result<()> {
                 tx.commit()?;
                 match command.change {
+                    Change::Resolve { id, expected, .. }
+                        if new
+                            && drafts
+                                .merges
+                                .get(&id)
+                                .is_some_and(|d| d.expected == expected) =>
+                    {
+                        drafts.merges.remove(&id);
+                    }
                     Change::Save { editor, .. }
                         if drafts
+                            .edits
                             .get(&editor)
                             .is_some_and(|draft| draft.operation == command.operation) =>
                     {
-                        drafts.remove(&editor);
+                        drafts.edits.remove(&editor);
                     }
                     Change::Delete {
                         editor: Some(editor),
                         id,
                         ..
-                    } if drafts.get(&editor).is_some_and(
+                    } if drafts.edits.get(&editor).is_some_and(
                         |draft| matches!(draft.change,Change::Save{id:target,..} if id==target),
                     ) =>
                     {
-                        drafts.remove(&editor);
+                        drafts.edits.remove(&editor);
                     }
                     _ => {}
                 }
@@ -626,7 +659,7 @@ impl Access {
             })??;
         if new {
             if let Some(changed) = &self.changed {
-                changed()
+                changed(false)
             }
         }
         Ok(json!({"id":record,"revision":reader::revision(&[event])}))

@@ -110,7 +110,7 @@ const fixture = {
     conflict: i === 2,
   })),
 };
-test("read-only phone shares the host day, reports, photos and navigation without browser storage", async ({
+test("read-only phone shares the host day, reports, photos and navigation with only presentation preferences stored", async ({
   page,
 }) => {
   const assets = companionAssets();
@@ -246,11 +246,11 @@ test("read-only phone shares the host day, reports, photos and navigation withou
   await expect(page.getByText("Book the train")).toBeVisible();
   expect(
     await page.evaluate(() => [
-      localStorage.length,
+      Object.entries(localStorage),
       sessionStorage.length,
       location.href,
     ]),
-  ).toEqual([0, 0, origin + "/"]);
+  ).toEqual([[["byteday:palette", "arctic"]], 0, origin + "/"]);
   expect(errors).toEqual([]);
 });
 

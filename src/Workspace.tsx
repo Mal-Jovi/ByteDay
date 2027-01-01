@@ -122,7 +122,8 @@ export function Settings({
 }) {
   const { action, data: d, issues, save, report, merges } = useApp();
   const [protection, setProtection] = useState<ProtectionMode | null>(null);
-  async function run(mode: string) {
+  const [respond, setRespond] = useState<(success: boolean) => void>();
+  async function run(mode: string, requested = false) {
     report("");
     if (
       native &&
@@ -132,7 +133,9 @@ export function Settings({
         mode === "restore")
     ) {
       setProtection(mode);
-      return;
+      if (requested)
+        return new Promise<boolean>((resolve) => setRespond(() => resolve));
+      return false;
     }
     if (
       ["backup", "export"].includes(mode) &&
@@ -141,14 +144,21 @@ export function Settings({
         "Save unencrypted",
       ))
     )
-      return;
-    await action(mode);
+      return false;
+    return !!(await action(mode));
   }
   return (
     <>
       <h1>Settings</h1>
       {protection && (
-        <Protection mode={protection} close={() => setProtection(null)} />
+        <Protection
+          mode={protection}
+          close={(completed) => {
+            setProtection(null);
+            respond?.(!!completed);
+            setRespond(undefined);
+          }}
+        />
       )}
       <section className="workspace-status" aria-label="Workspace status">
         <div className="workspace-intro">
@@ -198,7 +208,9 @@ export function Settings({
           {d.folder && <button onClick={() => run("local")}>Disconnect</button>}
         </div>
       </section>
-      {native && d.ready && d.companion && <WebCompanion />}
+      {native && d.ready && d.companion && (
+        <WebCompanion onRequest={(mode) => run(mode, true)} />
+      )}
       {issues.length > 0 && (
         <section>
           <h2>Conflicts · {issues.length}</h2>

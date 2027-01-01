@@ -200,7 +200,13 @@ async fn route(
             }
             if matches!(
                 endpoint,
-                "mutate" | "receipt" | "reflection" | "reflection-receipt" | "drafts" | "draft"
+                "recovery"
+                    | "mutate"
+                    | "receipt"
+                    | "reflection"
+                    | "reflection-receipt"
+                    | "drafts"
+                    | "draft"
             ) {
                 let csrf = single(headers, "x-csrf-token")?.unwrap_or_default();
                 pairing.full(token, csrf, |_| ())?;

@@ -25,10 +25,51 @@ pub enum Role {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Decision {
-    Approve { id: Uuid, role: Role },
-    Deny { id: Uuid },
-    Revoke { id: Uuid },
+    Approve {
+        id: Uuid,
+        role: Role,
+    },
+    Deny {
+        id: Uuid,
+    },
+    Revoke {
+        id: Uuid,
+    },
     RevokeAll,
+    Respond {
+        id: Uuid,
+        ticket: Uuid,
+        state: State,
+    },
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Operation {
+    New,
+    Connect,
+    Local,
+    Backup,
+    Export,
+    Seal,
+    Restore,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum State {
+    Pending,
+    Opened,
+    Dismissed,
+    Finished,
+}
+
+#[derive(Clone, Copy, Serialize)]
+pub(super) struct Ticket {
+    pub ticket: Uuid,
+    pub operation: Operation,
+    pub state: State,
+    pub expires: i64,
 }
 
 #[derive(Clone, Serialize)]
@@ -40,6 +81,7 @@ pub(super) struct Browser {
     last: Option<i64>,
     code: Option<String>,
     role: Option<Role>,
+    request: Option<Ticket>,
 }
 
 #[derive(Serialize)]
@@ -50,7 +92,11 @@ pub(super) struct Overview {
     browsers: Vec<Browser>,
 }
 
-pub(super) type Drafts = std::collections::HashMap<Uuid, super::writes::Command>;
+#[derive(Default)]
+pub(super) struct Drafts {
+    pub edits: std::collections::HashMap<Uuid, super::writes::Command>,
+    pub merges: std::collections::HashMap<Uuid, super::writes::MergeDraft>,
+}
 struct Entry {
     drafts: Drafts,
     browser: Browser,
@@ -158,6 +204,14 @@ impl Pairing {
         let mut book = self.book.lock().unwrap();
         book.entries
             .retain(|e| e.browser.expires > time && e.browser.requested <= time);
+        for entry in &mut book.entries {
+            let b = &mut entry.browser;
+            if b.request.is_some_and(|r| {
+                r.expires <= time || r.state == State::Pending && b.last.unwrap_or(0) + 35 < time
+            }) {
+                b.request = None
+            }
+        }
         book
     }
 
@@ -191,6 +245,26 @@ impl Pairing {
             // A cancellation can race with the browser exchanging its approval.
             Decision::Deny { id } | Decision::Revoke { id } => {
                 entries.retain(|e| e.browser.id != id)
+            }
+            Decision::Respond { id, ticket, state } => {
+                let request = entries
+                    .iter_mut()
+                    .find(|e| {
+                        e.browser.id == id
+                            && e.browser.role == Some(Role::Full)
+                            && e.browser.code.is_none()
+                    })
+                    .and_then(|e| e.browser.request.as_mut())
+                    .filter(|r| r.ticket == ticket)
+                    .ok_or(stale)?;
+                if !matches!(
+                    (request.state, state),
+                    (State::Pending, State::Opened | State::Dismissed)
+                        | (State::Opened, State::Finished | State::Dismissed)
+                ) {
+                    return Err(stale);
+                }
+                request.state = state;
             }
             Decision::RevokeAll => entries.clear(),
         }
@@ -237,7 +311,7 @@ impl Pairing {
             return Err(StatusCode::UNAUTHORIZED);
         }
         book.entries.push(Entry {
-            drafts: Drafts::new(),
+            drafts: Drafts::default(),
             verifier: self.verifier(&token),
             browser: Browser {
                 id: Uuid::new_v4(),
@@ -247,6 +321,7 @@ impl Pairing {
                 last: None,
                 code: Some(code.clone()),
                 role: None,
+                request: None,
             },
         });
         Ok((token, code))
@@ -324,6 +399,39 @@ impl Pairing {
         Ok(action(&mut entry.drafts))
     }
 
+    pub fn ticket(
+        &self,
+        token: &str,
+        csrf: &str,
+        operation: Option<Operation>,
+        cancel: bool,
+    ) -> Result<Option<Ticket>, StatusCode> {
+        self.full(token, csrf, |_| ())?;
+        let time = now();
+        let mut book = self.current(time);
+        let entry = book
+            .entries
+            .iter_mut()
+            .find(|e| e.verifier == self.verifier(token))
+            .ok_or(StatusCode::UNAUTHORIZED)?;
+        let slot = &mut entry.browser.request;
+        if cancel {
+            if slot.is_some_and(|r| r.state == State::Pending) {
+                *slot = None
+            }
+        } else if let Some(operation) = operation {
+            if slot.is_some_and(|r| matches!(r.state, State::Pending | State::Opened)) {
+                return Err(StatusCode::CONFLICT);
+            }
+            *slot = Some(Ticket {
+                operation,
+                state: State::Pending,
+                ticket: Uuid::new_v4(),
+                expires: time + 120,
+            });
+        }
+        Ok(*slot)
+    }
     pub fn close(&self) {
         let mut book = self.book.lock().unwrap();
         book.closed = true;

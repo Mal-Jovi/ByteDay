@@ -1,3 +1,4 @@
+import { operations, type Ticket } from "./hostRequests";
 import { useState } from "react";
 
 type Role = "view" | "full";
@@ -9,6 +10,7 @@ type Browser = {
   last: number | null;
   code: string | null;
   role: Role | null;
+  request?: Ticket | null;
 };
 export type Access = {
   origin: string;
@@ -19,6 +21,12 @@ export type Access = {
 export type Decision =
   | { action: "approve"; id: string; role: Role }
   | { action: "deny" | "revoke"; id: string }
+  | {
+      action: "respond";
+      id: string;
+      ticket: string;
+      state: Exclude<Ticket["state"], "pending">;
+    }
   | { action: "revokeAll" };
 
 type Controls = { busy: boolean; decide: (decision: Decision) => void };
@@ -30,11 +38,48 @@ function BrowserRow({
   decide,
 }: Controls & { browser: Browser }) {
   const [role, setRole] = useState<Role>("view");
+  const ticket = browser.request;
   const { id, label, code, requested, expires, last } = browser;
   return (
     <article className="companion-browser">
       <strong>{label}</strong>
       <small>Requested {time(requested)} · Unverified device label</small>
+      {ticket?.state === "pending" && browser.role === "full" && (
+        <div>
+          <p>Requested on this computer · {operations[ticket.operation]}</p>
+          {["new", "connect", "restore", "local"].includes(
+            ticket.operation,
+          ) && (
+            <p>Changing workspace or restoring history ends browser access.</p>
+          )}
+          <button
+            disabled={busy}
+            onClick={() =>
+              decide({
+                action: "respond",
+                id,
+                ticket: ticket.ticket,
+                state: "opened",
+              })
+            }
+          >
+            Allow · {operations[ticket.operation]}
+          </button>
+          <button
+            disabled={busy}
+            onClick={() =>
+              decide({
+                action: "respond",
+                id,
+                ticket: ticket.ticket,
+                state: "dismissed",
+              })
+            }
+          >
+            Dismiss request
+          </button>
+        </div>
+      )}
       {code ? (
         <>
           <strong className="comparison-code">{code}</strong>
@@ -60,7 +105,7 @@ function BrowserRow({
               <p>
                 {role === "view"
                   ? "View only shares your planner, private journal and photos."
-                  : "Full planner shares your planner, private journal and photos. This browser can create, edit, complete, delete and restore tasks, routines, goals, grid actions and other goals, change routine check-ins, and edit or delete journal entries and their photos."}
+                  : "Full planner shares your planner, private journal and photos. This browser can create, edit, complete, delete and restore tasks, routines, goals, grid actions and other goals, change routine check-ins, and edit or delete journal entries and their photos, resolve conflicts, restore deleted records, sync and request desktop actions."}
               </p>
             </>
           )}

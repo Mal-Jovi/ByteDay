@@ -16,6 +16,7 @@ type Change =
     })
   | { removed: string; slotRevision?: string };
 type Page = {
+  platform?: string;
   day: string;
   role: Session["role"];
   sync: Pick<Snapshot, "phase" | "pending" | "compact">;
@@ -25,6 +26,7 @@ type Page = {
   changes: Change[];
 };
 export type Planner = Omit<Page, "next" | "reset" | "changes"> & {
+  refreshed?: number;
   rows: Row[];
   cleared: Map<string, string>;
 };
@@ -79,7 +81,14 @@ export async function loadPlanner(
   let page = await read<Page>("planner" + (since ? "?" + since : ""));
   const { reset, cursor, role } = page;
   if (previous && !reset && !page.changes.length && page.next === null)
-    return { ...previous, cursor, role, sync: page.sync, day: page.day };
+    return {
+      ...previous,
+      refreshed: Date.now(),
+      cursor,
+      role,
+      sync: page.sync,
+      day: page.day,
+    };
   const records = new Map(
     (reset ? [] : (previous?.rows ?? [])).map((row) => [row.id, row]),
   );
@@ -116,5 +125,14 @@ export async function loadPlanner(
   const rows = [...records.values()].sort(
     (a, b) => a.created - b.created || a.id.localeCompare(b.id),
   );
-  return { day: page.day, role, cursor, sync: page.sync, rows, cleared };
+  return {
+    refreshed: Date.now(),
+    platform: page.platform,
+    day: page.day,
+    role,
+    cursor,
+    sync: page.sync,
+    rows,
+    cleared,
+  };
 }

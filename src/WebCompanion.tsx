@@ -12,7 +12,10 @@ type Status = {
   error: string | null;
 };
 
-export function WebCompanion() {
+import type { Operation } from "./hostRequests";
+export function WebCompanion({
+  onRequest,
+}: { onRequest?: (op: Operation) => Promise<boolean> } = {}) {
   const [status, setStatus] = useState<Status>();
   const [pending, setPending] = useState("");
   const [port, setPort] = useState("");
@@ -52,6 +55,24 @@ export function WebCompanion() {
       setPort(String(result.port));
       if (result.access) setOrigin(result.access.origin);
       setError("");
+      // Dispatch only a request the host just accepted for this browser and ticket.
+      if (decision?.action === "respond" && decision.state === "opened") {
+        const ticket = result.access?.browsers.find(
+          (b) => b.id === decision.id,
+        )?.request;
+        if (ticket?.ticket !== decision.ticket || ticket.state !== "opened")
+          return;
+        let completed = false;
+        try {
+          completed = !!(await onRequest?.(ticket.operation));
+        } finally {
+          if (id === request.current)
+            await run("decide", {
+              ...decision,
+              state: completed ? "finished" : "dismissed",
+            });
+        }
+      }
     } catch (e) {
       if (id === request.current) setError(String(e));
     } finally {

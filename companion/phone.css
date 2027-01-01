@@ -638,3 +638,21 @@ html:has(#phone) {
 #phone .reflection-editor .strip {
   gap: 0.6rem;
 }
+#phone pre,
+#phone .recovery p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#phone .recovery article {
+  border-block-start: 1px solid var(--line);
+  padding-block: 1rem;
+}
+#phone .recovery textarea {
+  width: 100%;
+  font: inherit;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  padding: 0.65rem;
+}
