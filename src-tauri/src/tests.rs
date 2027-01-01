@@ -4,7 +4,7 @@ use std::{fs, path::Path};
 use tempfile::tempdir;
 use uuid::Uuid;
 
-fn setup() -> (tempfile::TempDir, Connection, Connection, PathBuf, Uuid) {
+pub(crate) fn setup() -> (tempfile::TempDir, Connection, Connection, PathBuf, Uuid) {
     let d = tempdir().unwrap();
     fs::create_dir(d.path().join("devices")).unwrap();
     let folder = d.path().join("cloud");
@@ -27,7 +27,7 @@ fn row(c: &Connection, id: Uuid) -> Row {
         .0
         .unwrap()
 }
-fn change(c: &mut Connection, id: Uuid, key: &str, value: &str, deleted: bool) {
+pub(crate) fn change(c: &mut Connection, id: Uuid, key: &str, value: &str, deleted: bool) {
     let heads = view(events(c, Some(id)).unwrap().iter().collect())
         .0
         .map(|r| r.heads)

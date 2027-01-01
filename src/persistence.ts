@@ -16,10 +16,9 @@ export const empty: Snapshot = {
 };
 export const native = isTauri();
 export type StateUpdate = Snapshot & { reset: boolean };
-interface StorageAdapter {
+interface PlannerRecords {
   read(since: number | null): Promise<StateUpdate>;
   subscribe?: (refresh: () => void) => Promise<() => void>;
-  action(mode: string, recovery?: string): Promise<boolean>;
   save(
     row: Row,
     fields: Fields,
@@ -27,10 +26,21 @@ interface StorageAdapter {
     resolve: boolean,
     photos?: PhotoChange,
   ): Promise<string>;
+}
+interface HostAdministration {
+  action(mode: string, recovery?: string): Promise<boolean>;
   recoveryKey(): Promise<string>;
 }
-
+interface JournalImages {
+  photos(journal: string): Promise<JournalPhoto[]>;
+  counts(): Promise<Record<string, number>>;
+}
+// This adapter is exclusive to the desktop entry and its browser preview.
+// The companion requires only the read methods in companion/client.ts.
+type StorageAdapter = PlannerRecords & HostAdministration & JournalImages;
 const desktop: StorageAdapter = {
+  photos: (journal) => invoke("journal_photos", { journal }),
+  counts: () => invoke("journal_photo_counts"),
   read: (since) => invoke("state", { since }),
   subscribe: (refresh) => listen("planner-changed", refresh),
   action: (mode, recovery) => invoke("action", { mode, recovery }),
@@ -57,6 +67,17 @@ function desktopOnly(): never {
   throw Error("Open the desktop app for native folders and backups.");
 }
 export const preview: StorageAdapter = {
+  async photos(journal) {
+    return readPreview().previewPhotos?.[journal] ?? [];
+  },
+  async counts() {
+    return Object.fromEntries(
+      Object.entries(readPreview().previewPhotos ?? {}).map(([id, photos]) => [
+        id,
+        photos.length,
+      ]),
+    );
+  },
   async read() {
     return { ...readPreview(), reset: true };
   },
@@ -99,22 +120,5 @@ export const preview: StorageAdapter = {
 };
 export const storage = native ? desktop : preview;
 
-export async function readJournalPhotos(
-  journal: string,
-): Promise<JournalPhoto[]> {
-  return native
-    ? invoke("journal_photos", { journal })
-    : (readPreview().previewPhotos?.[journal] ?? []);
-}
-
-export async function readJournalPhotoCounts(): Promise<
-  Record<string, number>
-> {
-  if (native) return invoke("journal_photo_counts");
-  return Object.fromEntries(
-    Object.entries(readPreview().previewPhotos ?? {}).map(([id, photos]) => [
-      id,
-      photos.length,
-    ]),
-  );
-}
+export const readJournalPhotos = storage.photos;
+export const readJournalPhotoCounts = storage.counts;

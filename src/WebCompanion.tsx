@@ -96,8 +96,9 @@ export function WebCompanion() {
         </div>
       </div>
       <p>
-        Test browser pairing without sharing planner data. Quitting ByteDay,
-        switching workspaces or restoring history stops the host.
+        Approved browsers can read your planner, private journal and photos.
+        Quitting ByteDay, switching workspaces or restoring history stops the
+        host.
       </p>
       <details>
         <summary>Set up private access with Tailscale Serve</summary>

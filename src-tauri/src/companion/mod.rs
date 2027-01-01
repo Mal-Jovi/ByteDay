@@ -1,5 +1,6 @@
 mod http;
 mod pairing;
+mod reader;
 use pairing::{Decision, Overview, Pairing};
 #[cfg(test)]
 mod tests;
@@ -69,6 +70,7 @@ impl Slot {
 #[derive(Default)]
 pub struct Host {
     slot: Mutex<Slot>,
+    status: Arc<crate::worker::Status>,
     // A workspace operation can outlive the IPC call. Keep starts disabled
     // through the blocking operation. Shared guards let workspace actions
     // retain their existing concurrency and never block exit on provider I/O.
@@ -76,6 +78,13 @@ pub struct Host {
 }
 
 impl Host {
+    pub fn new(status: Arc<crate::worker::Status>) -> Self {
+        Self {
+            status,
+            ..Self::default()
+        }
+    }
+
     pub async fn start(
         &self,
         path: PathBuf,
@@ -93,6 +102,7 @@ impl Host {
         if port < 1024 {
             return Err("Choose a port between 1024 and 65535.");
         }
+        let planner = path.clone();
         let generation = tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<_> {
             let mut conn = db::connect(&path)?;
             let tx = conn.transaction()?;
@@ -103,6 +113,11 @@ impl Host {
         .ok()
         .and_then(Result::ok)
         .ok_or("Open a planner before starting the companion.")?;
+        let reader = reader::Reader {
+            path: planner,
+            generation: generation.clone(),
+            status: self.status.clone(),
+        };
         let pairing = origin
             .map(|s| Pairing::new(&s, generation).map(Arc::new))
             .transpose()?;
@@ -113,7 +128,7 @@ impl Host {
                 let (stop, receiver) = oneshot::channel();
                 slot.server = Some(Server {
                     stop,
-                    task: tokio::spawn(http::serve(listener, receiver, pairing.clone())),
+                    task: tokio::spawn(http::serve(listener, receiver, pairing.clone(), reader)),
                     pairing,
                 });
             }
