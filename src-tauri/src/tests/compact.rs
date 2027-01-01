@@ -425,7 +425,7 @@ async fn companion_serves_through_compaction_without_becoming_a_writer() {
     let path = d.path().join("devices/a");
     let before = history(&a);
     let generation = get(&a, "generation").unwrap();
-    host.start(path, port).await.unwrap();
+    host.start(path, port, None).await.unwrap();
     choose_compaction(&mut a, true).unwrap();
     reconcile(&mut a).unwrap();
     reconcile(&mut b).unwrap();

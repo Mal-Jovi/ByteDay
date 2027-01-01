@@ -285,6 +285,8 @@ fn main() {
             companion::companion_stop,
             #[cfg(feature = "web-companion")]
             companion::companion_status,
+            #[cfg(feature = "web-companion")]
+            companion::companion_decide,
             state,
             journal_photos,
             journal_photo_counts,

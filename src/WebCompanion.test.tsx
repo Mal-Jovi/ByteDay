@@ -67,3 +67,83 @@ it("reconciles a listener stopped by a workspace change", async () => {
   await act(async () => vi.advanceTimersByTimeAsync(2000));
   expect(screen.getByRole("status").textContent).toBe("Off");
 });
+
+const request = {
+  id: "request-id",
+  label: "Phone",
+  requested: 123456,
+  expires: 123576,
+  code: "012345",
+  role: null,
+  last: null,
+};
+const access = {
+  origin: "https://desktop.example.ts.net",
+  size: 29,
+  modules: "M4 4h1v1h-1z",
+  browsers: [request],
+};
+
+it("only shows the private QR after a successful bind and defaults each request to view only", async () => {
+  send
+    .mockResolvedValueOnce(off)
+    .mockResolvedValueOnce({ ...off, error: "Port unavailable" })
+    .mockResolvedValueOnce({ ...off, listening: true, access })
+    .mockResolvedValueOnce({
+      ...off,
+      listening: true,
+      access: { ...access, browsers: [{ ...request, role: "full" }] },
+    });
+  render(<WebCompanion />);
+  const input = await screen.findByLabelText(/Private HTTPS/);
+  fireEvent.change(input, { target: { value: access.origin } });
+  fireEvent.click(screen.getByText("Start pairing"));
+  await screen.findByText("Port unavailable");
+  expect(screen.queryByRole("img")).toBeNull();
+  fireEvent.click(screen.getByText("Start pairing"));
+  await screen.findByText(request.code);
+  expect(send).toHaveBeenLastCalledWith("companion_start", {
+    port: off.port,
+    origin: access.origin,
+  });
+  expect(screen.getByRole("img", { name: /QR code/ })).toBeTruthy();
+  const select = screen.getByLabelText("Access") as HTMLSelectElement;
+  expect(select.value).toBe("view");
+  fireEvent.change(select, { target: { value: "full" } });
+  fireEvent.click(screen.getByText("Approve"));
+  await screen.findByText("Cancel approval");
+  expect(send).toHaveBeenLastCalledWith("companion_decide", {
+    decision: { action: "approve", id: request.id, role: "full" },
+  });
+});
+
+it("denies pending requests and revokes connected browsers by their native IDs", async () => {
+  const connected = {
+    ...request,
+    id: "active",
+    code: null,
+    role: "view",
+    last: 123555,
+  };
+  const status = (browsers: unknown[]) => ({
+    ...off,
+    listening: true,
+    access: { ...access, browsers },
+  });
+  send
+    .mockResolvedValueOnce(status([request, connected]))
+    .mockResolvedValueOnce(status([connected]))
+    .mockResolvedValueOnce(status([]));
+  render(<WebCompanion />);
+  fireEvent.click(await screen.findByText("Deny"));
+  expect(send).toHaveBeenLastCalledWith("companion_decide", {
+    decision: { action: "deny", id: request.id },
+  });
+  await screen.findByText("Access requests · 0");
+  fireEvent.click(screen.getByText("Revoke access"));
+  expect(send).toHaveBeenLastCalledWith("companion_decide", {
+    decision: { action: "revoke", id: connected.id },
+  });
+  await act(async () => {});
+  expect(screen.queryByText("Revoke all access")).toBeNull();
+});
