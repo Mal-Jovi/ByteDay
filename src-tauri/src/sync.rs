@@ -549,7 +549,11 @@ pub fn archive(c: &mut Connection, mode: &str, path: &Path) -> Result<()> {
     archive_with_key(c, mode, path, "")
 }
 
-fn read_backup(path: &Path) -> Result<Vec<Event>> {
+struct Archive {
+    events: Vec<Event>,
+    attachments: HashMap<Uuid, Vec<crate::photos::Photo>>,
+}
+fn read_backup(path: &Path) -> Result<Archive> {
     // Detect the format from the file itself. Native save dialogs can
     // change extensions and older exports did not require an extension.
     let mut header = [0; 16];
@@ -557,7 +561,7 @@ fn read_backup(path: &Path) -> Result<Vec<Event>> {
     ensure!(file.metadata()?.is_file(), "Choose a regular backup file");
     if file.read_exact(&mut header).is_ok() && &header == b"SQLite format 3\0" {
         let source = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        source.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;")?;
+        source.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; BEGIN;")?;
         let check: String = source.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
         ensure!(check == "ok", "Damaged SQLite backup");
         let mut q = source.prepare("SELECT id,record,json FROM events")?;
@@ -568,19 +572,72 @@ fn read_backup(path: &Path) -> Result<Vec<Event>> {
                 r.get::<_, String>(2)?,
             ))
         })?;
-        rows.map(|row| {
-            let (id, record, json) = row?;
-            let event: Event = serde_json::from_str(&json)?;
-            ensure!(
-                event.id.to_string() == id && event.record.to_string() == record,
-                "Backup revision identity mismatch"
-            );
-            Ok(event)
+        let events = rows
+            .map(|row| {
+                let (id, record, json) = row?;
+                let event: Event = serde_json::from_str(&json)?;
+                ensure!(
+                    event.id.to_string() == id && event.record.to_string() == record,
+                    "Backup revision identity mismatch"
+                );
+                Ok(event)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let mut attachments = HashMap::new();
+        if source.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='journal_photos')",
+            [],
+            |r| r.get::<_, bool>(0),
+        )? {
+            ensure!(source.query_row("SELECT count(*) FROM pragma_table_list WHERE schema='main' AND name='journal_photos' AND type='table' AND ncol=5",[],|r|r.get::<_,u32>(0))?==1,"Unexpected photo schema");
+            let journals: HashSet<_> = events
+                .iter()
+                .filter(|e| e.kind == "journal")
+                .map(|e| e.record)
+                .collect();
+            let mut seen = HashSet::new();
+            let mut q=source.prepare("SELECT journal,slot,id,mime,length(bytes),typeof(bytes) FROM journal_photos ORDER BY journal,slot")?;
+            let mut rows = q.query([])?;
+            let mut counts: HashMap<Uuid, usize> = HashMap::new();
+            while let Some(r) = rows.next()? {
+                let key: String = r.get(0)?;
+                let journal = Uuid::parse_str(&key)?;
+                let id: String = r.get(2)?;
+                let photo = Uuid::parse_str(&id)?;
+                let slot: usize = r.get(1)?;
+                let count = counts.entry(journal).or_default();
+                ensure!(
+                    journals.contains(&journal)
+                        && journal.to_string() == key
+                        && id == photo.to_string()
+                        && seen.insert(photo)
+                        && slot == *count
+                        && slot < 3
+                        && r.get::<_, String>(5)? == "blob"
+                        && (1..=crate::photos::MAX_BYTES).contains(&r.get::<_, usize>(4)?),
+                    "Invalid photo set"
+                );
+                *count += 1;
+            }
+            for (journal, count) in counts {
+                let photos = crate::photos::list(&source, journal)?;
+                ensure!(photos.len() == count, "Missing attachments");
+                for photo in &photos {
+                    photo.validate()?;
+                }
+                attachments.insert(journal, photos);
+            }
+        }
+        Ok(Archive {
+            events,
+            attachments,
         })
-        .collect()
     } else {
-        Ok(serde_json::from_reader(io::BufReader::new(fs::File::open(path)?))
-            .context("Choose a ByteDay SQLite or JSON backup. Encrypted backups require the recovery key option.")?)
+        let events=serde_json::from_reader(io::BufReader::new(fs::File::open(path)?)).context("Choose a ByteDay SQLite or JSON backup. Encrypted backups require the recovery key option.")?;
+        Ok(Archive {
+            events,
+            attachments: HashMap::new(),
+        })
     }
 }
 
@@ -588,36 +645,13 @@ const BACKUP_PURPOSE: &str = "ByteDay/v2/backup";
 
 pub fn archive_with_key(c: &mut Connection, mode: &str, path: &Path, code: &str) -> Result<()> {
     if matches!(mode, "restore" | "recover") {
-        let incoming: Vec<Event> = if mode == "recover" {
-            let envelope: Envelope =
-                serde_json::from_reader(io::BufReader::new(fs::File::open(path)?))?;
-            serde_json::from_slice(&Secret::parse(code)?.open(BACKUP_PURPOSE, &envelope)?)?
-        } else {
-            read_backup(path)?
-        };
-        let tx = write_transaction(c)?;
-        let mut restored = HashSet::new();
-        for e in incoming {
-            restored.insert(e.id);
-            insert(&tx, &e, false)?;
-        }
-        let all = events(&tx, None)?;
-        let mut kinds = HashMap::new();
-        for (e, status) in classify(&all) {
+        restore(c, mode, path, code, |_, _, _, different| {
             ensure!(
-                !restored.contains(&e.id) || status != Validity::Invalid,
-                "Invalid revision {} in backup",
-                e.id
+                different == 0,
+                "Choose whether to replace existing photos on the desktop."
             );
-            ensure!(
-                kinds
-                    .insert(e.record, &e.kind)
-                    .is_none_or(|kind| kind == &e.kind),
-                "Conflicting record types for {}",
-                e.record
-            );
-        }
-        tx.commit()?;
+            Ok(false)
+        })?;
     } else {
         ensure!(
             !path.exists(),
@@ -662,4 +696,113 @@ pub fn archive_with_key(c: &mut Connection, mode: &str, path: &Path, code: &str)
         }
     }
     Ok(())
+}
+
+fn restore(
+    c: &mut Connection,
+    mode: &str,
+    path: &Path,
+    code: &str,
+    confirm: impl FnOnce(usize, usize, usize, usize) -> Result<bool>,
+) -> Result<()> {
+    let Archive {
+        events: incoming,
+        attachments,
+    } = if mode == "recover" {
+        let envelope: Envelope =
+            serde_json::from_reader(io::BufReader::new(fs::File::open(path)?))?;
+        Archive {
+            events: serde_json::from_slice(&Secret::parse(code)?.open(BACKUP_PURPOSE, &envelope)?)?,
+            attachments: HashMap::new(),
+        }
+    } else {
+        read_backup(path)?
+    };
+    for event in &incoming {
+        event.check()?;
+    }
+    let before = cursor(c)?;
+    let mut missing = 0;
+    let mut same = 0;
+    let mut different = 0;
+    let mut sets = vec![];
+    for (journal, photos) in attachments {
+        let local = crate::photos::list(c, journal)?;
+        for photo in &photos {
+            let collision = c.query_row(
+                "SELECT EXISTS(SELECT 1 FROM journal_photos WHERE id=?)",
+                [photo.id.to_string()],
+                |r| r.get::<_, bool>(0),
+            )?;
+            ensure!(!collision || local.contains(photo), "Photo ID collision");
+        }
+        if local == photos {
+            same += 1;
+            continue;
+        }
+        if local.is_empty() {
+            missing += 1;
+        } else {
+            different += 1;
+        }
+        let expected = local.into_iter().map(|p| p.id).collect();
+        sets.push((journal, crate::photos::PhotoChange { expected, photos }));
+    }
+    let replace = confirm(incoming.len(), missing, same, different)?;
+    let tx = write_transaction(c)?;
+    ensure!(
+        cursor(&tx)? == before,
+        "Planner changed during preview. Review the backup again."
+    );
+    let mut restored = HashSet::new();
+    for e in incoming {
+        restored.insert(e.id);
+        insert(&tx, &e, false)?;
+    }
+    let all = events(&tx, None)?;
+    let mut kinds = HashMap::new();
+    for (e, status) in classify(&all) {
+        ensure!(
+            !restored.contains(&e.id) || status != Validity::Invalid,
+            "Invalid revision {} in backup",
+            e.id
+        );
+        ensure!(
+            kinds
+                .insert(e.record, &e.kind)
+                .is_none_or(|kind| kind == &e.kind),
+            "Conflicting record types for {}",
+            e.record
+        );
+    }
+
+    for (journal, set) in sets {
+        if replace || set.expected.is_empty() {
+            crate::photos::replace(&tx, journal, set)?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn restore_on_desktop(c: &mut Connection, mode: &str, path: &Path, code: &str) -> Result<()> {
+    use rfd::{MessageButtons, MessageDialog, MessageDialogResult};
+    restore(c, mode, path, code, |events, missing, same, different| {
+        let summary=format!("{events} history revisions. Photo sets will be added to {missing} reflections. {same} identical sets will stay unchanged. {different} sets differ from this computer. Backups without photos leave all attachments unchanged.");
+        let result = MessageDialog::new()
+            .set_title("Review ByteDay restore")
+            .set_description(summary)
+            .set_buttons(MessageButtons::OkCancel)
+            .show();
+        ensure!(result == MessageDialogResult::Ok, "Restore cancelled");
+        if different == 0 {
+            return Ok(false);
+        }
+        let choice=MessageDialog::new().set_title("Replace different photos?").set_description("Yes replaces the differing sets with the backup photos. This permanently removes the current copies. No keeps the current photos. Cancel stops the entire import.").set_buttons(MessageButtons::YesNoCancel).show();
+        match choice {
+            MessageDialogResult::Yes => Ok(true),
+            MessageDialogResult::No => Ok(false),
+            _ => anyhow::bail!("Restore cancelled"),
+        }
+    })
 }

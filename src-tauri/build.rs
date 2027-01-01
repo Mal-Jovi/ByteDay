@@ -7,7 +7,7 @@ fn main() {
     tauri_build::build()
 }
 
-// Only embed the two explicit Vite dependencies. Never enumerate or embed
+// Only embed explicit Vite dependencies. Never enumerate or embed
 // adjacent files (in particular the desktop dist, source maps or a dev server).
 fn companion_assets() {
     println!("cargo:rustc-check-cfg=cfg(companion_bundle)");
@@ -32,5 +32,17 @@ fn companion_assets() {
             .expect("Rebuild the companion with npm run build:companion");
         println!("cargo:rustc-env=COMPANION_{key}={asset}");
     }
+    let worker = fs::read_dir(root.join("assets"))
+        .unwrap()
+        .flatten()
+        .filter_map(|f| f.file_name().into_string().ok())
+        .find(|s| {
+            s.starts_with("heic-")
+                && s.ends_with(".js")
+                && s.bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+        })
+        .expect("Rebuild companion HEIC worker");
+    println!("cargo:rustc-env=COMPANION_HEIC={worker}");
     println!("cargo:rustc-cfg=companion_bundle");
 }

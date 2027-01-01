@@ -4,6 +4,7 @@ use super::{
     pairing::{now, Pairing},
     reader::{self, Reader},
 };
+use crate::photos::{self, Photo, PhotoChange};
 use crate::{
     db,
     model::{view, Edit, Fields, Row},
@@ -82,8 +83,121 @@ pub(super) struct Command {
 }
 
 #[derive(Clone, Deserialize, Serialize)]
+#[serde(untagged)]
+enum Attachment {
+    Retain(Uuid),
+    Upload(Photo),
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Reflection {
+    date: String,
+    expected: Option<String>,
+    expected_photos: Vec<Uuid>,
+    photos: Option<Vec<Attachment>>,
+    wins: String,
+    notes: String,
+    next: String,
+    rating: String,
+    delete: bool,
+    restore: bool,
+}
+impl Reflection {
+    fn validate(&self) -> Result<()> {
+        if !reader::day(&self.date)
+            || !matches!(self.rating.as_str(), "" | "1" | "2" | "3" | "4" | "5")
+            || [&self.wins, &self.notes, &self.next]
+                .iter()
+                .any(|s| s.len() > 65536)
+            || self.expected_photos.len() > 3
+            || self.delete && self.restore
+            || (self.delete || self.restore) && (self.expected.is_none() || self.photos.is_some())
+        {
+            return Err(INVALID);
+        }
+        if let Some(items) = &self.photos {
+            if items.len() > 3 {
+                return Err(INVALID);
+            }
+            static DECODE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+            let _guard = DECODE.try_lock().map_err(|_| BUSY)?;
+            for item in items {
+                if let Attachment::Upload(p) = item {
+                    if p.id.get_version_num() != 4 || p.validate().is_err() {
+                        return Err(Failure(StatusCode::UNPROCESSABLE_ENTITY, "photo"));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+    fn edit(&self, db: &Connection) -> Result<(Edit, Option<PhotoChange>)> {
+        let id = Uuid::new_v5(
+            &Uuid::NAMESPACE_URL,
+            format!("journal/{}", self.date).as_bytes(),
+        );
+        let mut edit = edit_base(db, id, "journal", self.expected.as_deref(), self.restore)?;
+        let current = photos::list(db, id)?;
+        if !current
+            .iter()
+            .map(|p| p.id)
+            .eq(self.expected_photos.iter().copied())
+        {
+            return Err(STALE);
+        }
+        if self.delete || self.restore {
+            edit.deleted = self.delete;
+            return Ok((edit, None));
+        }
+        for (key, value) in [
+            ("date", &self.date),
+            ("wins", &self.wins),
+            ("notes", &self.notes),
+            ("next", &self.next),
+            ("rating", &self.rating),
+        ] {
+            edit.fields.insert(key.into(), value.clone());
+        }
+        let mut replacement = None;
+        if let Some(request) = &self.photos {
+            let mut photos = vec![];
+            for item in request {
+                let photo = match item {
+                    Attachment::Retain(key) => {
+                        current.iter().find(|p| p.id == *key).ok_or(STALE)?
+                    }
+                    Attachment::Upload(p) => {
+                        if db.query_row(
+                            "SELECT EXISTS(SELECT 1 FROM journal_photos WHERE id=?)",
+                            [p.id.to_string()],
+                            |r| r.get::<_, bool>(0),
+                        )? {
+                            return Err(INVALID);
+                        }
+                        p
+                    }
+                };
+                if photos.iter().any(|p: &Photo| p.id == photo.id) {
+                    return Err(INVALID);
+                }
+                photos.push(photo.clone());
+            }
+            replacement = Some(PhotoChange {
+                expected: self.expected_photos.clone(),
+                photos,
+            });
+        }
+        Ok((edit, replacement))
+    }
+}
+
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 enum Change {
+    Journal {
+        entry: Box<Reflection>,
+    },
     Save {
         editor: Uuid,
         id: Uuid,
@@ -216,6 +330,7 @@ fn mark(edit: &mut Edit, done: bool, day: &str) {
 
 fn intent(db: &Connection, change: &Change, today: &str) -> Result<Edit> {
     match change {
+        Change::Journal { .. } => Err(INVALID),
         Change::Save {
             editor: _,
             grid,
@@ -386,6 +501,16 @@ impl Access {
             })?;
         }
         let command: Command = decode(bytes)?;
+        if matches!(path, "reflection" | "reflection-receipt")
+            != matches!(command.change, Change::Journal { .. })
+        {
+            return Err(INVALID);
+        }
+        if let Change::Journal { entry } = &command.change {
+            if path == "reflection" {
+                entry.validate()?;
+            }
+        }
         if command.operation.get_version_num() != 4 {
             return Err(INVALID);
         }
@@ -437,19 +562,26 @@ impl Access {
             }
             (record, event.parse().map_err(|_| BUSY)?, false)
         } else {
-            if path == "receipt" {
+            if matches!(path, "receipt" | "reflection-receipt") {
                 return Ok(Value::Null);
             }
-            if path != "mutate" {
+            if !matches!(path, "mutate" | "reflection") {
                 return Err(INVALID);
             }
-            let edit = intent(
-                &tx,
-                &command.change,
-                &chrono::Local::now().date_naive().to_string(),
-            )?;
+            let (edit, photos) = if let Change::Journal { entry } = &command.change {
+                entry.edit(&tx)?
+            } else {
+                (
+                    intent(
+                        &tx,
+                        &command.change,
+                        &chrono::Local::now().date_naive().to_string(),
+                    )?,
+                    None,
+                )
+            };
             let record = edit.id.to_string();
-            let event = db::edit_in_transaction(&tx, edit, None)?;
+            let event = db::edit_in_transaction(&tx, edit, photos)?;
             tx.execute(
                 "DELETE FROM companion_receipts WHERE saved<?",
                 [now() - 30 * 86400],

@@ -24,7 +24,23 @@ export type Details = {
   date: string;
 };
 type Target = { grid?: Grid; id: string; kind: Editable; expected: string };
+export type JournalChange = {
+  type: "journal";
+  entry: {
+    date: string;
+    expected: string | null;
+    expectedPhotos: string[];
+    photos: (string | import("../src/journalPhoto").JournalPhoto)[] | null;
+    wins: string;
+    notes: string;
+    next: string;
+    rating: string;
+    delete: boolean;
+    restore: boolean;
+  };
+};
 export type Intent =
+  | JournalChange
   | Details
   | (Target & { type: "complete"; done: boolean })
   | (Target & { type: "delete" | "restore"; editor?: string })
@@ -106,6 +122,7 @@ export class SaveError extends Error {
     super(
       (
         {
+          photo: "The desktop couldn’t verify this photo. Try another image.",
           title: "Enter a title to save.",
           stale:
             "This item changed elsewhere. Review the current version before saving.",
@@ -169,9 +186,13 @@ export function writer(session: Session, expired: () => void) {
       refresh: () => Promise<void>,
       retry = false,
     ): Promise<Saved> {
+      const journal = request.change.type === "journal";
       async function check() {
         try {
-          const prior = await post<Saved | null>("receipt", request);
+          const prior = await post<Saved | null>(
+            journal ? "reflection-receipt" : "receipt",
+            request,
+          );
           await refresh();
           return prior;
         } catch (error) {
@@ -185,7 +206,7 @@ export function writer(session: Session, expired: () => void) {
       }
       let result: Saved;
       try {
-        result = await post<Saved>("mutate", request);
+        result = await post<Saved>(journal ? "reflection" : "mutate", request);
       } catch (error) {
         if (error instanceof SaveError) {
           if (error.reason !== "access") await refresh();

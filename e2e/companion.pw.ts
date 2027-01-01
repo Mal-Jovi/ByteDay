@@ -163,6 +163,16 @@ test("read-only phone shares the host day, reports, photos and navigation withou
       return route.fulfill({
         json: entry,
       });
+    if (url.pathname.endsWith("/photo")) {
+      expect(request.headers()["x-photo-id"]).toBe("1");
+      return route.fulfill({
+        contentType: "image/png",
+        body: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          "base64",
+        ),
+      });
+    }
     if (url.pathname.endsWith("/photos"))
       return route.fulfill({
         json: [

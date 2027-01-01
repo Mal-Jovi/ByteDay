@@ -289,9 +289,10 @@ export function Settings({
         </details>
         <h3>Backup and restore</h3>
         <p>
-          An encrypted backup protects your history with a separate recovery
-          key. SQLite and plain JSON copies are readable even when sync is
-          encrypted. Save backups outside all workspace folders.
+          SQLite backups include readable local photos and history. Plain JSON
+          and encrypted history backups exclude photos. Only the encrypted
+          backup requires a recovery key. Save backups outside all workspace
+          folders.
         </p>
         <div className="actions">
           {["seal", "backup", "export", "restore"].map((m, i) => (

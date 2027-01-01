@@ -3,7 +3,7 @@ export type PhotoChange = { expected: string[]; photos: JournalPhoto[] };
 export const photoLimit = 3;
 export const photoBytes = 200_000;
 
-function dataUrl(blob: Blob): Promise<string> {
+export function dataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
@@ -27,7 +27,10 @@ function encode(
   );
 }
 
-export async function compressPhoto(file: File): Promise<JournalPhoto> {
+export async function compressPhoto(
+  file: File,
+  decoded?: ImageBitmap,
+): Promise<JournalPhoto> {
   const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
   const png =
     header[0] === 137 &&
@@ -38,15 +41,20 @@ export async function compressPhoto(file: File): Promise<JournalPhoto> {
     String.fromCharCode(...header.slice(0, 4)) === "RIFF" &&
     String.fromCharCode(...header.slice(8)) === "WEBP";
   if (
+    !decoded &&
     !png &&
     !webp &&
     !(header[0] === 255 && header[1] === 216 && header[2] === 255)
   )
     throw Error("Choose a JPEG, PNG, or WebP image.");
-  const image = await createImageBitmap(file, {
-    imageOrientation: "from-image",
-  });
+  const image =
+    decoded ??
+    (await createImageBitmap(file, {
+      imageOrientation: "from-image",
+    }));
   try {
+    if (image.width * image.height > 50000000)
+      throw Error("Choose a smaller photo.");
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
     if (!ctx) throw Error("Image compression is unavailable.");

@@ -5,19 +5,49 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use uuid::Uuid;
 
-const MAX_BYTES: usize = 200_000;
+pub(crate) const MAX_BYTES: usize = 200_000;
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct Photo {
-    id: Uuid,
-    mime: String,
-    data: String,
+    pub(crate) id: Uuid,
+    pub(crate) mime: String,
+    pub(crate) data: String,
 }
 
 #[derive(Deserialize)]
 pub struct PhotoChange {
-    expected: Vec<Uuid>,
-    photos: Vec<Photo>,
+    pub(crate) expected: Vec<Uuid>,
+    pub(crate) photos: Vec<Photo>,
+}
+
+impl Photo {
+    pub(crate) fn validate(&self) -> Result<()> {
+        use image::{ImageFormat, ImageReader, Limits};
+        ensure!(
+            self.data.len() <= MAX_BYTES.div_ceil(3) * 4,
+            "Photo exceeds 200 KB"
+        );
+        let data = STANDARD.decode(&self.data)?;
+        ensure!(data.len() <= MAX_BYTES, "Photo exceeds 200 KB");
+        let format = image::guess_format(&data)?;
+        ensure!(
+            matches!(
+                format,
+                ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP
+            ) && format.to_mime_type() == self.mime,
+            "Unexpected image format"
+        );
+        let mut limits = Limits::default();
+        limits.max_image_width = Some(1600);
+        limits.max_image_height = Some(1600);
+        limits.max_alloc = Some(32 * 1024 * 1024);
+        let mut reader = ImageReader::with_format(std::io::Cursor::new(&data), format);
+        reader.limits(limits);
+        let image = reader.decode()?;
+        ensure!(image.width() > 0 && image.height() > 0, "Empty image");
+        Ok(())
+    }
 }
 
 pub fn init(c: &Connection) -> Result<()> {

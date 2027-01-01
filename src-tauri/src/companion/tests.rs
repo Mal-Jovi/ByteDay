@@ -380,8 +380,8 @@ async fn scoped_planner_journal_and_photos_require_a_live_session() {
             "private text"
         );
         assert_eq!(
-            payload(&api(p, "GET", "photos?date=2026-03-08", live, "", "").await)[0]["data"],
-            "/9j/AA=="
+            payload(&api(p, "GET", "photos?date=2026-03-08", live, "", "").await)[0]["mime"],
+            "image/jpeg"
         );
         for bad in [
             "photos",
@@ -1062,4 +1062,169 @@ mod edits {
         );
         host.stop(true).await;
     }
+    #[tokio::test]
+    async fn reflection_media_retry_stale_replacement_restore_and_folder_sync() {
+        use crate::{photos, sync::reconcile, tests::setup};
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        let (dir, mut desktop, mut peer, _, _) = setup();
+        let host = Host::default();
+        let (p, pair) = start(&host, dir.path().join("devices/a")).await;
+        let phone = approve(&pair, pairing::Role::Full);
+        let viewer = approve(&pair, pairing::Role::View);
+        let day = "2026-03-08";
+        let journal = Uuid::new_v5(&Uuid::NAMESPACE_URL, format!("journal/{day}").as_bytes());
+        let png="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+        let upload = || json!({"id":Uuid::new_v4(),"mime":"image/png","data":png});
+        let images = [upload(), upload(), upload()];
+        let ids: Vec<_> = images.iter().map(|v| v["id"].clone()).collect();
+        let mut request = json!({"operation":Uuid::new_v4(),"change":{"type":"journal","entry":{
+           "date":day,"expected":null,"expectedPhotos":[],"photos":images,"wins":"","notes":"","next":"","rating":"","delete":false,"restore":false
+        }}});
+        post(p, &viewer, "reflection", &request, 403).await;
+        for bad in [
+            json!([upload(), upload(), upload(), upload()]),
+            json!([{"id":Uuid::new_v4(),"mime":"image/png","data":STANDARD.encode(vec![0u8;200001])}]),
+            json!([{"id":Uuid::new_v4(),"mime":"image/jpeg","data":png}]),
+            json!([{"id":Uuid::new_v4(),"mime":"image/png","data":STANDARD.encode([137u8,80,78,71,13,10,26,10])}]),
+        ] {
+            let mut invalid = request.clone();
+            invalid["change"]["entry"]["photos"] = bad;
+            post(p, &phone, "reflection", &invalid, 422).await;
+        }
+        assert!(photos::list(&desktop, journal).unwrap().is_empty());
+        let saved = post(p, &phone, "reflection", &request, 200).await;
+        assert_eq!(
+            post(p, &phone, "reflection-receipt", &request, 200).await,
+            saved
+        );
+        assert_eq!(post(p, &phone, "reflection", &request, 200).await, saved);
+        assert_eq!(db::events(&desktop, Some(journal)).unwrap().len(), 1);
+        let contents = photos::list(&desktop, journal).unwrap();
+        assert_eq!(contents.len(), 3);
+        let reader = reader::Reader {
+            path: dir.path().join("devices/a"),
+            generation: db::get(&desktop, "generation").unwrap(),
+            status: Default::default(),
+        };
+        let at = payload(&api(p, "GET", "planner", &viewer.0, "", "").await)["cursor"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert_eq!(
+            reader.photo(day, ids[1].as_str().unwrap(), &at).unwrap().1,
+            STANDARD.decode(png).unwrap()
+        );
+        assert!(reader
+            .photo("2026-03-09", ids[0].as_str().unwrap(), &at)
+            .is_err());
+        let mut attempt = request.clone();
+        attempt["operation"] = json!(Uuid::new_v4());
+        attempt["change"]["entry"]["expected"] = saved["revision"].clone();
+        attempt["change"]["entry"]["expectedPhotos"] = json!(ids);
+        attempt["change"]["entry"]["photos"] = json!([ids[1], Uuid::new_v4()]);
+        post(p, &phone, "reflection", &attempt, 409).await;
+        assert!(contents == photos::list(&desktop, journal).unwrap());
+        let mut stale = attempt.clone();
+        attempt["change"]["entry"]["photos"] = json!([ids[1], ids[0], upload()]);
+        attempt["change"]["entry"]["wins"] = json!("Synced text");
+        let replaced = post(p, &phone, "reflection", &attempt, 200).await;
+        stale["operation"] = json!(Uuid::new_v4());
+        stale["change"]["entry"]["photos"] = json!([ids[0]]);
+        post(p, &phone, "reflection", &stale, 409).await;
+        let ordered = photos::list(&desktop, journal).unwrap();
+        assert_eq!(ordered[0].id, contents[1].id);
+        assert_eq!(ordered[1].id, contents[0].id);
+        reconcile(&mut desktop).unwrap();
+        reconcile(&mut peer).unwrap();
+        assert!(photos::list(&peer, journal).unwrap().is_empty());
+        assert!(db::events(&peer, Some(journal))
+            .unwrap()
+            .iter()
+            .any(|e| e.fields["wins"] == "Synced text"));
+        request["change"]["entry"]["expectedPhotos"] =
+            json!(ordered.iter().map(|p| p.id).collect::<Vec<_>>());
+        request["change"]["entry"]["photos"] = Value::Null;
+        request["change"]["entry"]["expected"] = replaced["revision"].clone();
+        for delete in [true, false] {
+            request["operation"] = json!(Uuid::new_v4());
+            request["change"]["entry"]["delete"] = json!(delete);
+            request["change"]["entry"]["restore"] = json!(!delete);
+            let result = post(p, &phone, "reflection", &request, 200).await;
+            request["change"]["entry"]["expected"] = result["revision"].clone();
+            assert_eq!(
+                payload(&api(p, "GET", "photos?date=2026-03-08", &viewer.0, "", "").await)
+                    .is_null(),
+                delete
+            );
+            assert!(ordered == photos::list(&desktop, journal).unwrap());
+        }
+        let file = dir.path().join("journal.sqlite");
+        crate::sync::archive(&mut desktop, "backup", &file).unwrap();
+        let mut fresh = db::open(&dir.path().join("restored")).unwrap();
+        crate::sync::archive(&mut fresh, "restore", &file).unwrap();
+        crate::sync::archive(&mut fresh, "restore", &file).unwrap();
+        assert!(ordered == photos::list(&fresh, journal).unwrap());
+        fresh
+            .execute("DELETE FROM journal_photos WHERE slot=2", [])
+            .unwrap();
+        assert!(crate::sync::archive(&mut fresh, "restore", &file).is_err());
+        assert_eq!(photos::list(&fresh, journal).unwrap().len(), 2);
+        host.stop(true).await;
+    }
+}
+
+// This harness lives only in the unit-test binary. Approval requires the
+// paired process to supply the exact pending code through its private directory.
+#[tokio::test]
+#[ignore = "run with npm run test:host"]
+async fn isolated_browser_host() {
+    use std::fs;
+    let root = PathBuf::from(std::env::var_os("BYTEDAY_TEST_HOST").unwrap());
+    let origin = format!(
+        "https://localhost:{}",
+        std::env::var("BYTEDAY_TEST_PORT")
+            .unwrap()
+            .parse::<u16>()
+            .unwrap()
+    );
+    let (_dir, path) = planner();
+    let host = Host::default();
+    let p = port();
+    assert!(host.start(path, p, Some(origin)).await.unwrap().listening);
+    let pair = host
+        .slot
+        .lock()
+        .await
+        .server
+        .as_ref()
+        .unwrap()
+        .pairing
+        .clone()
+        .unwrap();
+    fs::write(root.join("port"), p.to_string()).unwrap();
+    for _ in 0..3600 {
+        if root.join("stop").exists() {
+            host.stop(true).await;
+            return;
+        }
+        if let Ok(code) = fs::read_to_string(root.join("approve")) {
+            let state = serde_json::to_value(pair.overview()).unwrap();
+            if let Some(item) = state["browsers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|b| b["code"] == code)
+            {
+                let id = serde_json::from_value(item["id"].clone()).unwrap();
+                fs::remove_file(root.join("approve")).unwrap();
+                pair.decide(Decision::Approve {
+                    id,
+                    role: pairing::Role::Full,
+                })
+                .unwrap();
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("Browser harness timed out");
 }
