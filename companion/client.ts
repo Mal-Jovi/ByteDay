@@ -13,7 +13,7 @@ type Change =
       revision: string;
       conflict: boolean;
     })
-  | { removed: string };
+  | { removed: string; slotRevision?: string };
 type Page = {
   day: string;
   role: Session["role"];
@@ -25,6 +25,7 @@ type Page = {
 };
 export type Planner = Omit<Page, "next" | "reset" | "changes"> & {
   rows: Row[];
+  cleared: Map<string, string>;
 };
 type Read = <T>(endpoint: string) => Promise<T>;
 export function client(signal: AbortSignal) {
@@ -64,14 +65,20 @@ export async function loadPlanner(
   const records = new Map(
     (reset ? [] : (previous?.rows ?? [])).map((row) => [row.id, row]),
   );
+  const cleared = new Map(reset ? [] : previous?.cleared);
   let offset = 0;
   for (;;) {
     if (page.cursor !== cursor || page.role !== role || page.reset !== reset)
       throw 409;
     for (const change of page.changes) {
-      if ("removed" in change) records.delete(change.removed);
-      else {
+      if ("removed" in change) {
+        records.delete(change.removed);
+        if (change.slotRevision)
+          cleared.set(change.removed, change.slotRevision);
+        else cleared.delete(change.removed);
+      } else {
         const { conflict, revision, ...row } = change;
+        cleared.delete(row.id);
         records.set(row.id, {
           ...row,
           heads: [revision],
@@ -91,5 +98,5 @@ export async function loadPlanner(
   const rows = [...records.values()].sort(
     (a, b) => a.created - b.created || a.id.localeCompare(b.id),
   );
-  return { day: page.day, role, cursor, sync: page.sync, rows };
+  return { day: page.day, role, cursor, sync: page.sync, rows, cleared };
 }

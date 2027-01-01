@@ -105,12 +105,16 @@ export function PlanEditor({
             !!retry,
           );
           pending.current = undefined;
-          const base = { ...draft.change, expected: result.revision };
+          const grid = draft.change.grid && {
+            ...draft.change.grid,
+            reuse: false,
+          };
+          const base = { ...draft.change, grid, expected: result.revision };
           saved.current = base;
           const next =
             draft === latest.current
               ? base
-              : { ...latest.current.change, expected: result.revision };
+              : { ...latest.current.change, grid, expected: result.revision };
           latest.current = command(next);
           set(next);
           fail(undefined);
@@ -154,17 +158,18 @@ export function PlanEditor({
     latest.current = command({
       ...latest.current.change,
       expected: current.heads[0],
+      grid: fields.grid && { ...fields.grid, reuse: false },
     });
     set(latest.current.change);
     void enqueue(true, true);
   }
   async function remove() {
     const previous = deleting.current;
-    const { kind, id, expected, editor } = latest.current.change;
+    const { kind, id, expected, editor, grid } = latest.current.change;
     if (!expected) return;
     const request =
       previous ??
-      command({ type: "delete", kind, id, expected, editor } as const);
+      command({ type: "delete", kind, id, expected, editor, grid } as const);
     deleting.current = request;
     try {
       const result = await api.save(request, refresh, !!previous);
@@ -185,7 +190,13 @@ export function PlanEditor({
     if (
       action === "delete" &&
       !deleting.current &&
-      !confirm("Delete this " + titles[fields.kind] + "?")
+      !confirm(
+        fields.kind === "goal"
+          ? "Delete this goal and hide its grid? Linked tasks, routines and other goals will remain."
+          : fields.kind === "area"
+            ? "Clear this area’s name and notes? Its actions will remain."
+            : "Delete this " + titles[fields.kind] + "?",
+      )
     )
       return;
     busy.current = true;
@@ -252,7 +263,8 @@ export function PlanEditor({
     >
       <header>
         <h2 id="edit-title">
-          {fields.expected ? "Edit" : "New"} {titles[fields.kind]}
+          {fields.expected && !fields.grid?.reuse ? "Edit" : "New"}{" "}
+          {titles[fields.kind]}
         </h2>
         <button
           className="primary"
@@ -272,7 +284,7 @@ export function PlanEditor({
             onChange={(e) => change({ title: e.target.value })}
           />
         </label>
-        {fields.kind !== "routine" && (
+        {fields.kind !== "routine" && fields.kind !== "area" && (
           <>
             <label>
               Target date
@@ -290,30 +302,32 @@ export function PlanEditor({
             </div>
           </>
         )}
-        <label>
-          Linked goal
-          <select
-            value={fields.goal ?? ""}
-            onChange={(e) => change({ goal: e.target.value || null })}
-          >
-            <option value="">No goal</option>
-            {fields.goal &&
-              !planner.rows.some(
-                (r) => r.kind === "goal" && r.id === fields.goal,
-              ) && (
-                <option disabled value={fields.goal}>
-                  Unavailable goal
-                </option>
-              )}
-            {planner.rows
-              .filter((r) => r.kind === "goal")
-              .map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.fields.title}
-                </option>
-              ))}
-          </select>
-        </label>
+        {!fields.grid && fields.kind !== "goal" && (
+          <label>
+            Linked goal
+            <select
+              value={fields.goal ?? ""}
+              onChange={(e) => change({ goal: e.target.value || null })}
+            >
+              <option value="">No goal</option>
+              {fields.goal &&
+                !planner.rows.some(
+                  (r) => r.kind === "goal" && r.id === fields.goal,
+                ) && (
+                  <option disabled value={fields.goal}>
+                    Unavailable goal
+                  </option>
+                )}
+              {planner.rows
+                .filter((r) => r.kind === "goal")
+                .map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.fields.title}
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
         <label>
           Notes
           <textarea
@@ -353,7 +367,8 @@ export function PlanEditor({
         {!deleting.current &&
           (error || (editing.recovered && blocked.current)) &&
           !stale &&
-          !disputed && (
+          !disputed &&
+          error?.reason !== "parent" && (
             <button onClick={() => enqueue(true, true)}>
               {error ? "Retry save" : "Save recovered draft"}
             </button>
@@ -364,12 +379,15 @@ export function PlanEditor({
         </small>
         <div className="dates">
           <button onClick={() => end("discard")}>Discard edits</button>
-          {fields.expected && !error && !blocked.current && (
-            <button onClick={() => end("delete")}>
-              <Trash />
-              Delete
-            </button>
-          )}
+          {fields.expected &&
+            !fields.grid?.reuse &&
+            !error &&
+            !blocked.current && (
+              <button onClick={() => end("delete")}>
+                <Trash />
+                Delete
+              </button>
+            )}
         </div>
       </fieldset>
     </dialog>

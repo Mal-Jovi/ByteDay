@@ -378,3 +378,296 @@ test("full planner serializes edits, checks uncertain saves and recovers session
     await page.evaluate(() => localStorage.length + sessionStorage.length),
   ).toBe(0);
 });
+
+const gridFixture = JSON.parse(
+  readFileSync("src/gridSlots.fixture.json", "utf8"),
+) as { goal: string; ids: Record<string, string> };
+test("phone creates goals, edits mirrored areas, reuses slots and restores a linked grid", async ({
+  page,
+}) => {
+  const assets = companionAssets();
+  const origin = "https://companion.test";
+  const records = new Map<string, any>();
+  const changes: any[] = [];
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.route(origin + "/**", async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    const asset = assets.get(path);
+    if (asset)
+      return route.fulfill({
+        body: readFileSync(asset[0]),
+        contentType: asset[1],
+      });
+    if (path.endsWith("/session"))
+      return route.fulfill({
+        json: { role: "full", csrf: "test", expires: 2000000000 },
+      });
+    if (path.endsWith("/planner"))
+      return route.fulfill({
+        json: {
+          ...base,
+          role: "full",
+          cursor: String(changes.length),
+          changes: [...records.values()].map((r) =>
+            r.deleted ? { removed: r.id, slotRevision: r.revision } : r,
+          ),
+        },
+      });
+    if (path.endsWith("/drafts"))
+      return route.fulfill({ json: { drafts: [] } });
+    if (!path.endsWith("/mutate"))
+      return route.fulfill({ body: "null", contentType: "application/json" });
+    const { change: c } = req.postDataJSON();
+    const old = records.get(c.id);
+    expect(c.expected).toBe(old?.revision ?? null);
+    if (c.grid) {
+      expect(c.grid.parent).toBe(records.get(c.grid.goal).revision);
+      const area = [...records.values()].find(
+        (r) =>
+          r.kind === "area" &&
+          r.fields.goal === c.grid.goal &&
+          r.fields.slot === c.grid.slot.split("-")[0],
+      );
+      expect(c.grid.area).toBe(
+        c.kind === "step" ? (area?.revision ?? null) : null,
+      );
+      expect(c.grid.reuse).toBe(!!old?.deleted && c.type === "save");
+    }
+    changes.push(c);
+    const revision = "r" + changes.length;
+    const fields = { ...old?.fields };
+    if (c.type === "save")
+      Object.assign(fields, {
+        title: c.title,
+        notes: c.notes,
+        date: c.date,
+        goal: c.grid?.goal ?? c.goal,
+        slot: c.grid?.slot,
+      });
+    if (c.type === "complete" || c.grid?.reuse)
+      Object.assign(fields, {
+        done: c.done ? "yes" : "no",
+        completed: c.done ? day : "",
+      });
+    records.set(c.id, {
+      id: c.id,
+      kind: c.kind,
+      fields,
+      created: old?.created ?? changes.length,
+      revision,
+      deleted: c.type === "delete",
+      conflict: false,
+    });
+    return route.fulfill({ json: { id: c.id, revision } });
+  });
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const dialog = page.getByRole("dialog");
+  const title = dialog.getByLabel("Title");
+  const save = async (name: string) => {
+    await title.fill(name);
+    await button("Done").click();
+    await expect(dialog).toHaveCount(0);
+  };
+  const remove = async () => {
+    page.once("dialog", (d) => d.accept());
+    await button("Delete").click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await page.goto(origin);
+  await button("Goals").click();
+  await button("New goal").click();
+  await dialog.getByLabel("Target date").fill("2027-07-01");
+  await dialog.getByLabel("Notes").fill("Build endurance");
+  await save("Run a marathon");
+  const goal = changes.at(-1).id;
+  await page.getByText("Run a marathon", { exact: true }).click();
+  await button("New other goal").click();
+  await expect(dialog.getByLabel("Linked goal")).toHaveValue(goal);
+  await save("Choose a race");
+  const milestone = changes.at(-1).id;
+  await button("Name your first area").click();
+  await save("Distance");
+  const area = changes.at(-1).id;
+  await button("Full grid").click();
+  const pos = (n: number) => page.locator('[data-position="' + n + '"]');
+  await expect(page.locator("[data-position]")).toHaveCount(81);
+  await pos(30).click();
+  await save("Long runs");
+  expect(changes.at(-1).id).toBe(area);
+  await expect(pos(30)).toBeFocused();
+  await expect(pos(10)).toHaveText("Long runs");
+  await pos(10).click();
+  await save("Training");
+  expect(changes.at(-1).id).toBe(area);
+  await expect(pos(10)).toBeFocused();
+  await pos(10).press("Escape");
+  await expect(pos(40)).toBeFocused();
+  await pos(40).press("Control+Home");
+  await expect(pos(0)).toBeFocused();
+  await pos(0).press("Enter");
+  await dialog.getByLabel("Notes").fill("Before work");
+  await dialog.getByLabel("Target date").fill(day);
+  await save("First mile");
+  const step = changes.at(-1).id;
+  expect(changes.at(-1).grid.slot).toBe("0-0");
+  await expect(pos(0)).toBeFocused();
+  await button("Area detail").click();
+  await button("First mile").click();
+  await dialog.getByLabel("Target date").fill("2026-04-07");
+  await save("First mile");
+  await expect(page.getByText("Apr 7")).toBeVisible();
+  await page.getByRole("checkbox", { name: "First mile" }).click();
+  await expect(page.getByText("1 of 1 planned actions complete")).toBeVisible();
+  await expect(page.getByText("1 / 64 grid slots complete")).toBeVisible();
+  await button("First mile").click();
+  await remove();
+  await button("Add action").click();
+  await save("Next mile");
+  await expect(button("Undo deletion")).toHaveCount(0);
+  expect(changes.at(-1)).toMatchObject({ id: step, grid: { reuse: true } });
+  await expect(
+    page.getByRole("checkbox", { name: "Next mile" }),
+  ).not.toBeChecked();
+  await button("Edit area").click();
+  await remove();
+  await expect(button("Next mile")).toBeVisible();
+  await button("Undo deletion").click();
+  await expect(button("Edit area")).toBeVisible();
+  await button("Complete goal").click();
+  await button("Reopen goal").click();
+  await button("Edit goal").click();
+  await remove();
+  await expect(
+    page.getByText("This goal is no longer available."),
+  ).toBeVisible();
+  await button("Undo deletion").click();
+  await expect(button("Next mile")).toBeVisible();
+  await expect(button("Choose a race")).toBeVisible();
+  expect(records.get(milestone).fields.goal).toBe(goal);
+  await button("Choose a race").click();
+  await dialog.getByLabel("Linked goal").selectOption("");
+  await button("Done").click();
+  await expect(button("Choose a race")).toHaveCount(0);
+  await button("Today").click();
+  await page.getByText("Active grid").click();
+  await expect(button("Next mile")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText("Active grid")).toBeVisible();
+  await button("More").click();
+  await button("Progress").click();
+  await page.getByText("Run a marathon", { exact: true }).click();
+  await expect(button("Next mile")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText("Last seven days")).toBeVisible();
+});
+
+test("all grid positions and progress remain accessible in a filled grid", async ({
+  page,
+}) => {
+  const assets = companionAssets();
+  const { goal, ids } = gridFixture;
+  const records = [
+    { kind: "goal", id: goal, fields: { title: "Summer" } },
+    { kind: "goal", id: "second", fields: { title: "Winter" } },
+    ...Object.entries(ids).map(([slot, id]) => ({
+      id,
+      kind: slot.includes("-") ? "step" : "area",
+      fields: {
+        title: "Training" + slot + "x".repeat(65),
+        goal,
+        slot,
+        done: slot.endsWith("-0") ? "yes" : "no",
+      },
+    })),
+  ];
+  let conflict = false;
+  await page.route("https://companion.test/**", (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const asset = assets.get(path);
+    if (asset)
+      return route.fulfill({
+        body: readFileSync(asset[0]),
+        contentType: asset[1],
+      });
+    if (path.endsWith("/session"))
+      return route.fulfill({
+        json: { role: "full", csrf: "test", expires: 2000000000 },
+      });
+    if (path.endsWith("/planner"))
+      return route.fulfill({
+        json: {
+          ...base,
+          role: "full",
+          cursor: conflict ? "next" : "a",
+          changes: records.map((r, i) => ({
+            ...r,
+            created: i,
+            revision: "a",
+            conflict: conflict && r.id === ids["8-0"],
+          })),
+        },
+      });
+    if (path.endsWith("/drafts"))
+      return route.fulfill({ json: { drafts: [] } });
+    return route.fulfill({ body: "null", contentType: "application/json" });
+  });
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto("https://companion.test/");
+  await page.getByText("Active grid").click();
+  await expect(
+    page.getByText("8 of 64 planned actions complete"),
+  ).toBeVisible();
+  await expect(button("Add action")).toBeDisabled();
+  await expect(
+    page.getByText("All eight action slots are in use."),
+  ).toBeVisible();
+  await expect(page.getByRole("checkbox")).toHaveCount(8);
+  await page
+    .getByRole("combobox", { name: "Goal", exact: true })
+    .selectOption("second");
+  await expect(page.getByText("0 of 0 planned actions complete")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText("8 / 64 grid slots complete")).toBeVisible();
+  await button("Full grid").click();
+  const positions = page.locator("[data-position]");
+  expect(
+    await positions.evaluateAll((els) =>
+      els
+        .map((e) => Number(e.getAttribute("data-position")))
+        .sort((a, b) => a - b),
+    ),
+  ).toEqual(Array.from({ length: 81 }, (_, i) => i));
+  await page.keyboard.press("Control+Home");
+  for (let row = 0; row < 9; row++) {
+    for (let col = 0; col < 9; col++) {
+      const i = row * 9 + (row % 2 ? 8 - col : col);
+      await expect(page.locator('[data-position="' + i + '"]')).toBeFocused();
+      if (col < 8)
+        await page.keyboard.press(row % 2 ? "ArrowLeft" : "ArrowRight");
+    }
+    await page.keyboard.press("ArrowDown");
+  }
+  for (const [width, height] of [
+    [320, 680],
+    [780, 360],
+  ]) {
+    await page.setViewportSize({ width, height });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+  conflict = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(
+    page.getByText("7 of 63 planned actions complete"),
+  ).toBeVisible();
+  const review = page.getByRole("button", { name: /Review conflict/ });
+  await review.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});

@@ -846,4 +846,220 @@ mod edits {
         assert_eq!(db::events(&desktop, Some(id)).unwrap().len(), 1);
         host.stop(true).await;
     }
+    async fn snapshot(port: u16, session: &(String, String)) -> Value {
+        payload(&api(port, "GET", "planner", &session.0, "", "").await)["changes"].clone()
+    }
+    fn cell(id: Uuid, goal: Uuid, slot: &str, parent: &Value, area: &Value) -> Value {
+        let mut request = save(id, if slot.contains('-') { "step" } else { "area" });
+        request["change"]["grid"] =
+            json!({"goal":goal,"slot":slot,"parent":parent,"area":area,"reuse":false});
+        request
+    }
+
+    #[tokio::test]
+    async fn all_grid_slots_and_goal_links_survive_removal_and_restoration() {
+        let data: Value =
+            serde_json::from_str(include_str!("../../../src/gridSlots.fixture.json")).unwrap();
+        let goal: Uuid = serde_json::from_value(data["goal"].clone()).unwrap();
+        let (_dir, path) = planner();
+        let host = Host::default();
+        let (p, pair) = start(&host, path).await;
+        let phone = approve(&pair, pairing::Role::Full);
+        let create = save(goal, "goal");
+        let parent = post(p, &phone, "mutate", &create, 200).await;
+        let mut parents = std::collections::HashMap::new();
+        for (slot, value) in data["ids"].as_object().unwrap() {
+            let id = serde_json::from_value(value.clone()).unwrap();
+            let area = parents.get(&slot[..1]).unwrap_or(&Value::Null);
+            let create = cell(id, goal, slot, &parent["revision"], area);
+            let saved = post(p, &phone, "mutate", &create, 200).await;
+            assert_eq!(saved["id"], *value);
+            if slot.len() == 1 {
+                parents.insert(slot.clone(), saved["revision"].clone());
+            } else if slot.ends_with("-0") {
+                let complete = json!({"operation":Uuid::new_v4(),"change":{"type":"complete","id":id,"kind":"step","expected":saved["revision"],"grid":create["change"]["grid"],"done":true}});
+                post(p, &phone, "mutate", &complete, 200).await;
+            }
+        }
+        for kind in ["task", "routine", "milestone"] {
+            let mut linked = save(Uuid::new_v4(), kind);
+            linked["change"]["goal"] = json!(goal);
+            post(p, &phone, "mutate", &linked, 200).await;
+        }
+        let before = snapshot(p, &phone).await;
+        let rows = before.as_array().unwrap();
+        assert_eq!(rows.len(), 76);
+        assert_eq!(
+            rows.iter().filter(|r| r["fields"]["done"] == "yes").count(),
+            8
+        );
+        let action = |kind: &str, rev: &Value| json!({"operation":Uuid::new_v4(),"change":{"type":kind,"id":goal,"kind":"goal","expected":rev}});
+        let removed = post(
+            p,
+            &phone,
+            "mutate",
+            &action("delete", &parent["revision"]),
+            200,
+        )
+        .await;
+        let remaining = snapshot(p, &phone).await;
+        let linked: Vec<_> = rows.iter().filter(|r| r["id"] != data["goal"]).collect();
+        assert_eq!(remaining, json!(linked));
+        let mut blocked = save(Uuid::new_v4(), "task");
+        blocked["change"]["goal"] = data["goal"].clone();
+        post(p, &phone, "mutate", &blocked, 409).await;
+        let id = serde_json::from_value(data["ids"]["0"].clone()).unwrap();
+        let stale = cell(id, goal, "0", &parent["revision"], &Value::Null);
+        assert_eq!(
+            post(p, &phone, "mutate", &stale, 409).await["error"],
+            "parent"
+        );
+        post(
+            p,
+            &phone,
+            "mutate",
+            &action("restore", &removed["revision"]),
+            200,
+        )
+        .await;
+        let restored = snapshot(p, &phone).await;
+        let children: Vec<_> = restored
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["id"] != data["goal"])
+            .collect();
+        assert_eq!(children, linked);
+        host.stop(true).await;
+    }
+
+    #[tokio::test]
+    async fn orphan_links_can_be_preserved_changed_and_cleared() {
+        let (_dir, path) = planner();
+        let host = Host::default();
+        let (p, pair) = start(&host, path).await;
+        let phone = approve(&pair, pairing::Role::Full);
+        let other = Uuid::new_v4();
+        post(p, &phone, "mutate", &save(other, "goal"), 200).await;
+        for kind in ["task", "routine", "milestone"] {
+            let goal = Uuid::new_v4();
+            let saved = post(p, &phone, "mutate", &save(goal, "goal"), 200).await;
+            let id = Uuid::new_v4();
+            let mut linked = save(id, kind);
+            linked["change"]["goal"] = json!(goal);
+            let mut result = post(p, &phone, "mutate", &linked, 200).await;
+            let delete = json!({"operation":Uuid::new_v4(),"change":{
+                "type":"delete","id":goal,"kind":"goal","expected":saved["revision"]
+            }});
+            post(p, &phone, "mutate", &delete, 200).await;
+            for target in [json!(goal), json!(other), Value::Null] {
+                linked["operation"] = json!(Uuid::new_v4());
+                linked["change"]["expected"] = result["revision"].clone();
+                linked["change"]["goal"] = target.clone();
+                linked["change"]["notes"] = json!("kept");
+                result = post(p, &phone, "mutate", &linked, 200).await;
+                let rows = snapshot(p, &phone).await;
+                let row = rows
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|r| r["id"] == json!(id))
+                    .unwrap();
+                assert_eq!(row["fields"]["goal"], target.as_str().unwrap_or_default());
+                assert_eq!(row["fields"]["notes"], "kept");
+            }
+        }
+        host.stop(true).await;
+    }
+    #[tokio::test]
+    async fn slot_reuse_requires_exact_tombstone_and_parent_even_after_reconnect() {
+        let (_dir, path) = planner();
+        let host = Host::default();
+        let (p, pair) = start(&host, path).await;
+        let first = approve(&pair, pairing::Role::Full);
+        let second = approve(&pair, pairing::Role::Full);
+        let viewer = approve(&pair, pairing::Role::View);
+        let goal = Uuid::new_v4();
+        let parent = post(p, &first, "mutate", &save(goal, "goal"), 200).await;
+        let id = Uuid::new_v5(&Uuid::NAMESPACE_URL, format!("step/{goal}/0-0").as_bytes());
+        let mut request = cell(id, goal, "0-0", &parent["revision"], &Value::Null);
+        let mut bad = request.clone();
+        bad["change"]["grid"]["slot"] = json!("0-1");
+        post(p, &first, "mutate", &bad, 422).await;
+        bad["change"]["grid"]["slot"] = json!("4-0");
+        post(p, &first, "mutate", &bad, 422).await;
+        post(p, &viewer, "mutate", &request, 403).await;
+        let saved = post(p, &first, "mutate", &request, 200).await;
+        request["operation"] = json!(Uuid::new_v4());
+        post(p, &second, "mutate", &request, 409).await;
+        let delete = json!({"operation":Uuid::new_v4(),"change":{"type":"delete","id":id,"kind":"step","grid":request["change"]["grid"],"expected":saved["revision"]}});
+        let cleared = post(p, &first, "mutate", &delete, 200).await;
+        let rows = snapshot(p, &second).await;
+        assert!(rows
+            .as_array()
+            .unwrap()
+            .contains(&json!({"removed":id,"slotRevision":cleared["revision"]})));
+        assert_eq!(snapshot(p, &viewer).await.as_array().unwrap().len(), 1);
+        post(p, &second, "mutate", &request, 409).await;
+        request["change"]["expected"] = cleared["revision"].clone();
+        request["change"]["grid"]["reuse"] = json!(true);
+        request["change"]["title"] = json!("Replacement");
+        post(p, &second, "mutate", &request, 200).await;
+        let aid = Uuid::new_v5(&Uuid::NAMESPACE_URL, format!("area/{goal}/0").as_bytes());
+        let create = cell(aid, goal, "0", &parent["revision"], &Value::Null);
+        post(p, &first, "mutate", &create, 200).await;
+        assert_eq!(post(p, &first, "mutate", &delete, 200).await, cleared);
+        let mut stale = delete.clone();
+        stale["operation"] = json!(Uuid::new_v4());
+        assert_eq!(
+            post(p, &first, "mutate", &stale, 409).await["error"],
+            "parent"
+        );
+        host.stop(true).await;
+    }
+
+    #[tokio::test]
+    async fn desktop_and_imported_slot_edits_require_review() {
+        use crate::{
+            model::{view, Fields},
+            sync::reconcile,
+            tests::setup,
+        };
+        let (dir, mut desktop, mut peer, _, goal) = setup();
+        let host = Host::default();
+        let (p, pair) = start(&host, dir.path().join("devices/a")).await;
+        let phone = approve(&pair, pairing::Role::Full);
+        let parent = snapshot(p, &phone).await[0]["revision"].clone();
+        let id = Uuid::new_v5(&Uuid::NAMESPACE_URL, format!("step/{goal}/0-1").as_bytes());
+        let mut request = cell(id, goal, "0-1", &parent, &Value::Null);
+        let create = |title: &str| Edit {
+            id,
+            kind: "step".into(),
+            heads: vec![],
+            fields: Fields::from([
+                ("title".into(), title.into()),
+                ("goal".into(), goal.to_string()),
+                ("slot".into(), "0-1".into()),
+            ]),
+            deleted: false,
+            resolve: false,
+        };
+        db::edit(&mut desktop, create("Desktop")).unwrap();
+        assert_eq!(
+            post(p, &phone, "mutate", &request, 409).await["error"],
+            "stale"
+        );
+        db::edit(&mut peer, create("Peer")).unwrap();
+        reconcile(&mut peer).unwrap();
+        reconcile(&mut desktop).unwrap();
+        let events = db::events(&desktop, Some(id)).unwrap();
+        let row = view(events.iter().collect()).0.unwrap();
+        assert!(!row.conflicts.is_empty());
+        request["change"]["expected"] = json!(reader::revision(&row.heads));
+        assert_eq!(
+            post(p, &phone, "mutate", &request, 409).await["error"],
+            "conflict"
+        );
+        host.stop(true).await;
+    }
 }

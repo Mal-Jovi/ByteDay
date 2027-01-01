@@ -25,7 +25,7 @@ import { routineStats } from "../src/routineStats";
 import { GridShortcut } from "../src/GridShortcut";
 import { Landscape } from "../src/Landscape";
 import { palettes, type Palette } from "../src/useTheme";
-import { areas } from "../src/gridLayout";
+import { GoalGrid } from "./GoalGrid";
 import type { Planner, Session } from "./client";
 import { PlanEditor, type Editing } from "./PlanEditor";
 import {
@@ -33,6 +33,8 @@ import {
   command,
   details,
   editable,
+  gridContext,
+  type Grid,
   SaveError,
   type Editable,
   type Command,
@@ -54,7 +56,7 @@ type Screen = keyof typeof tabs | keyof typeof extra | "Goal Grid";
 type Location = {
   page: Screen;
   goal?: string;
-  area?: number;
+
   date?: string;
   routine?: string;
   scroll?: number;
@@ -79,6 +81,7 @@ function useNavigation() {
     const previous = history.scrollRestoration;
     history.scrollRestoration = "manual";
     function pop(event: PopStateEvent) {
+      if (event.state === position.current) return;
       stack.current[position.current].scroll = scrollY;
       position.current = stack.current[event.state] ? event.state : 0;
       set({ ...stack.current[position.current] });
@@ -119,7 +122,12 @@ export function Phone({
   const [drafts, recover] = useState<Draft[]>([]);
   const [notice, tell] = useState("");
   const [failed, unconfirmed] = useState<Command>();
-  const [removed, undo] = useState<Saved & { kind: Editable }>();
+  const [removed, undo] = useState<Saved & { kind: Editable; grid?: Grid }>();
+  // Reusing a cleared slot or restoring on desktop supersedes the deletion.
+  useEffect(() => {
+    if (removed && planner.rows.some((row) => row.id === removed.id))
+      undo(undefined);
+  }, [removed, planner.rows]);
   const [saving, setSaving] = useState(false);
   const lock = useRef(false);
   const [logDay, pickDay] = useState("");
@@ -139,10 +147,13 @@ export function Phone({
       current = false;
     };
   }, [connected, visibility, editing]);
-  function open(kind: Editable, row?: Row) {
+  function open(kind: Editable, row?: Row, linked?: string) {
     if (!connected || lock.current || failed) return;
     tell("");
-    edit({ draft: command(details(kind, planner.day, row)), recovered: false });
+    edit({
+      draft: command(details(kind, planner, row, linked)),
+      recovered: false,
+    });
   }
   async function apply(request: Command, again = false) {
     if (!connected || lock.current || !navigator.onLine || (failed && !again))
@@ -185,6 +196,7 @@ export function Phone({
       void apply(
         command({
           type: "complete",
+          grid: gridContext(planner, row),
           kind: row.kind,
           id: row.id,
           expected: row.heads[0],
@@ -193,9 +205,13 @@ export function Phone({
       );
     }
   }
-  function add(kind: Editable) {
+  function add(kind: Editable, linked?: string) {
     return (
-      <button key={kind} disabled={disabled} onClick={() => open(kind)}>
+      <button
+        key={kind}
+        disabled={disabled}
+        onClick={() => open(kind, undefined, linked)}
+      >
         <Plus />
         New {kind === "milestone" ? "other goal" : kind}
       </button>
@@ -231,8 +247,7 @@ export function Phone({
       .map((c) => [c.fields.routine, c]),
   );
   const top = page === "Goal Grid" ? "Goals" : page in extra ? "More" : page;
-  const openGrid = (goal: Row) =>
-    go("Goal Grid", { goal: goal.id, area: undefined });
+  const openGrid = (goal: Row) => go("Goal Grid", { goal: goal.id });
 
   function list(title: string, items: Row[], empty?: string) {
     if (!items.length && !empty) return null;
@@ -319,61 +334,90 @@ export function Phone({
         {items.map((g) => {
           const { planned, count } = goalProgress(of, g);
           return (
-            <button key={g.id} className="line" onClick={() => openGrid(g)}>
-              <div>
-                <strong>{g.fields.title}</strong>
-                <small>
-                  {g.conflicts.length
-                    ? "Review on desktop · "
-                    : done(g)
-                      ? "Completed · "
-                      : ""}
-                  {count} of {planned.length} actions
-                  {g.fields.date ? " · " + format(g.fields.date) : ""}
-                </small>
-                <progress
-                  aria-label={g.fields.title + " progress"}
-                  max={planned.length || 1}
-                  value={count}
+            <div key={g.id}>
+              {page === "Goals" ? (
+                <GridShortcut
+                  steps={of("step")}
+                  goal={g}
+                  active={g.id === agenda.activeGoal?.id}
+                  open={() => openGrid(g)}
                 />
-              </div>
-              <CaretRight />
-            </button>
+              ) : (
+                <button className="line" onClick={() => openGrid(g)}>
+                  <div>
+                    <strong>{g.fields.title}</strong>
+                    <small>
+                      {g.conflicts.length
+                        ? "Review on desktop · "
+                        : done(g)
+                          ? "Completed · "
+                          : ""}
+                      {count} of {planned.length} actions
+                      {g.fields.date ? " · " + format(g.fields.date) : ""}
+                    </small>
+                    <progress
+                      aria-label={g.fields.title + " progress"}
+                      max={planned.length || 1}
+                      value={count}
+                    />
+                  </div>
+                  <CaretRight />
+                </button>
+              )}
+              {page === "Goals" && (
+                <>
+                  {g.conflicts.length > 0 && <small>Review on desktop</small>}
+                  {g.fields.date && (
+                    <small>Target · {format(g.fields.date)}</small>
+                  )}
+                  {g.fields.notes && <small>{g.fields.notes}</small>}
+                  {full && !g.conflicts.length && (
+                    <div className="goal-tools">
+                      <button
+                        disabled={disabled}
+                        onClick={() => open("goal", g)}
+                      >
+                        Edit goal
+                      </button>
+                      <button disabled={disabled} onClick={() => tick(g, day)}>
+                        {done(g) ? "Reopen goal" : "Complete goal"}
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           );
         })}
       </section>
     );
   }
   function grid(g: Row) {
-    const blocks = of("area").filter((r) => r.fields.goal === g.id);
-    const steps = of("step").filter((r) => r.fields.goal === g.id);
-    const name = (n: number) =>
-      blocks.find((r) => r.fields.slot === String(n))?.fields.title ||
-      "Area " + (areas.indexOf(n) + 1);
-    const actions = (n: number) =>
-      steps.filter((s) => s.fields.slot.startsWith(n + "-")).sort(byTargetDate);
-    const selected = place.area ?? areas.find((n) => actions(n).length) ?? 0;
+    const milestones = of("milestone")
+      .filter((r) => r.fields.goal === g.id)
+      .sort(byTargetDate);
     return (
       <>
-        <h2>{g.fields.title}</h2>
-        <p>{g.fields.notes}</p>
-        <div className="areas">
-          {Array.from({ length: 9 }, (_, n) =>
-            n === 4 ? (
-              <strong key={n}>{g.fields.title}</strong>
-            ) : (
-              <button
-                key={n}
-                aria-pressed={selected === n}
-                onClick={() => go(page, { area: n, scroll: scrollY })}
-              >
-                {name(n)}
-                <small>{actions(n).length} actions</small>
-              </button>
-            ),
-          )}
-        </div>
-        {list(name(selected), actions(selected), "No actions in this area.")}
+        <GoalGrid
+          key={g.id}
+          goal={g}
+          goals={of("goal")}
+          areas={of("area")}
+          steps={of("step")}
+          progress={goalProgress(of, g)}
+          select={openGrid}
+          full={full}
+          disabled={disabled}
+          editing={!!editing}
+          edit={(r) => {
+            if (editable(r)) open(r.kind, r);
+          }}
+          tick={(r) => tick(r, day)}
+        />
+        {list("Other goals", milestones)}
+        {full && !g.conflicts.length && (
+          <div className="new-items">{add("milestone", g.id)}</div>
+        )}
       </>
     );
   }
@@ -396,6 +440,7 @@ export function Phone({
               <strong>{value}</strong>
             </div>
           ))}
+          {goals(of("goal"))}
           {full && (
             <>
               <h2>Routine check-ins</h2>
@@ -535,6 +580,7 @@ export function Phone({
                         id: removed.id,
                         kind: removed.kind,
                         expected: removed.revision,
+                        grid: removed.grid,
                       }),
                     )
                   }
@@ -606,6 +652,12 @@ export function Phone({
         )}
         {page === "Goals" && (
           <>
+            {full && (
+              <div className="new-items">
+                {add("goal")}
+                {add("milestone")}
+              </div>
+            )}
             {goals(of("goal"))}
             {list("Other goals", of("milestone").sort(byTargetDate))}
           </>
@@ -665,7 +717,7 @@ export function Phone({
               expires {new Date(session.expires * 1000).toLocaleString()} or
               when the host stops.{" "}
               {full
-                ? "You can edit tasks, routines, routine check-ins and other goals."
+                ? "You can edit tasks, routines, check-ins, goals, grid actions and other goals."
                 : "This browser has read-only access."}
             </p>
             <button className="primary" onClick={signOut}>
@@ -684,7 +736,12 @@ export function Phone({
           refresh={retry}
           finish={(result) => {
             if (result) {
-              undo({ ...result, kind: editing.draft.change.kind });
+              const { grid, kind } = editing.draft.change;
+              undo({
+                ...result,
+                kind,
+                grid: grid && { ...grid, reuse: false },
+              });
               tell("Deleted on desktop");
             }
             edit(undefined);

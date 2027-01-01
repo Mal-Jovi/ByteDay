@@ -1,10 +1,20 @@
 import type { Row } from "../src/model";
-import type { Session } from "./client";
+import { gridCell } from "../src/gridLayout";
+import type { Session, Planner } from "./client";
 
-export type Editable = "task" | "routine" | "milestone";
+export type Editable =
+  "task" | "routine" | "milestone" | "area" | "step" | "goal";
+export type Grid = {
+  goal: string;
+  slot: string;
+  parent: string;
+  area: string | null;
+  reuse: boolean;
+};
 export type Details = {
   type: "save";
   editor: string;
+  grid?: Grid;
   id: string;
   kind: Editable;
   expected: string | null;
@@ -13,7 +23,7 @@ export type Details = {
   goal: string | null;
   date: string;
 };
-type Target = { id: string; kind: Editable; expected: string };
+type Target = { grid?: Grid; id: string; kind: Editable; expected: string };
 export type Intent =
   | Details
   | (Target & { type: "complete"; done: boolean })
@@ -34,27 +44,59 @@ export type Draft = Command<Details>;
 export type Saved = { id: string; revision: string };
 
 export const editable = (r: Row): r is Row & { kind: Editable } =>
-  r.kind === "task" || r.kind === "milestone" || r.kind === "routine";
+  r.kind === "task" ||
+  r.kind === "milestone" ||
+  r.kind === "routine" ||
+  r.kind === "goal" ||
+  r.kind === "step" ||
+  r.kind === "area";
 export function command<T extends Intent>(change: T): Command<T> {
   return { operation: crypto.randomUUID(), change };
 }
-export function details(kind: Editable, day: string, row?: Row): Details {
+type GridSnapshot = Pick<Planner, "day" | "rows" | "cleared">;
+export function gridContext(
+  planner: GridSnapshot,
+  row?: Row,
+): Grid | undefined {
+  if (!row || (row.kind !== "step" && row.kind !== "area")) return;
+  const { goal, slot } = row.fields;
+  const revision = (id: string) =>
+    planner.rows.find((r) => r.id === id)?.heads[0] ?? planner.cleared.get(id);
+  return {
+    goal,
+    slot,
+    parent: revision(goal) ?? "",
+    area:
+      row.kind === "step"
+        ? (revision(gridCell(goal, "area", slot.split("-")[0]).id) ?? null)
+        : null,
+    reuse: !row.heads.length && planner.cleared.has(row.id),
+  };
+}
+export function details(
+  kind: Editable,
+  planner: GridSnapshot,
+  row?: Row,
+  linked?: string,
+): Details {
+  const grid = gridContext(planner, row);
   return {
     type: "save",
     editor: crypto.randomUUID(),
     kind,
     id: row?.id ?? crypto.randomUUID(),
-    expected: row?.heads[0] ?? null,
+    expected: row?.heads[0] ?? (row && planner.cleared.get(row.id)) ?? null,
+    grid,
     title: row?.fields.title ?? "",
     notes: row?.fields.notes ?? "",
-    goal: row?.fields.goal || null,
+    goal: grid ? null : row?.fields.goal || linked || null,
     date:
       kind === "routine"
         ? ""
         : row
           ? row.fields.date || ""
           : kind === "task"
-            ? day
+            ? planner.day
             : "",
   };
 }
@@ -67,6 +109,8 @@ export class SaveError extends Error {
           title: "Enter a title to save.",
           stale:
             "This item changed elsewhere. Review the current version before saving.",
+          parent:
+            "The goal or area changed. Review the grid and reopen this cell before editing.",
           conflict:
             "This item has conflicting versions. Review them on the desktop.",
           goal: "The linked goal is unavailable. Choose another goal or clear the link.",

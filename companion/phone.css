@@ -244,7 +244,6 @@ body:has(#phone:not([hidden])) {
   background: var(--panel);
   min-height: 6rem;
 }
-#phone .areas strong,
 #phone .primary {
   background: var(--accent);
   color: var(--paper);
@@ -459,4 +458,120 @@ body:has(.plan-editor[open]) {
     margin: auto;
     border-radius: 1rem;
   }
+}
+
+#phone .goal-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-block: 0.25rem 0.7rem;
+}
+#phone .goal-tools button {
+  color: var(--accent);
+  font-weight: 650;
+  font-size: 0.94rem;
+}
+#phone .goal-grid {
+  margin-block: 1rem 1.5rem;
+}
+#phone .goal-grid label {
+  margin-bottom: 0.7rem;
+}
+#phone .goal-grid progress {
+  display: block;
+  margin: 0.5rem 0;
+  width: 100%;
+}
+#phone .areas button {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  min-width: 0;
+  gap: 0.2rem;
+  font-weight: 600;
+}
+#phone .areas button small {
+  white-space: normal;
+  font-size: 0.76rem;
+}
+#phone .areas button.primary {
+  opacity: 1;
+}
+#phone .areas [aria-pressed="true"] {
+  background: var(--wash);
+}
+#phone .grid-scroll {
+  overflow: auto;
+  max-height: 62dvh;
+  margin: 0.65rem 0;
+  border: 1px solid var(--edge);
+  border-radius: 0.6rem;
+  scroll-padding: 6px;
+}
+#phone .chart,
+#phone .chart > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--edge);
+}
+#phone .chart {
+  min-width: 52rem;
+  gap: 3px;
+}
+#phone .chart button {
+  justify-content: center;
+  background: var(--panel);
+  padding: 0.35rem;
+  text-align: center;
+  height: 4.5rem;
+  font-size: 0.8rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+#phone .chart button span {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#phone .chart .area {
+  background: var(--wash);
+  color: var(--accent);
+  font-weight: 600;
+}
+#phone .chart .complete,
+#phone .chart .matched {
+  color: var(--paper);
+  background: var(--accent);
+  font-weight: 650;
+}
+#phone .chart [tabindex="0"] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+#phone .chart .center {
+  color: var(--paper);
+  background: var(--ink);
+  font-weight: 650;
+}
+#phone .chart button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 4px var(--paper);
+}
+#phone .selection {
+  display: flex;
+  gap: 0.7rem;
+  align-items: baseline;
+  justify-content: space-between;
+}
+#phone .selection button {
+  color: var(--accent);
+  font-weight: 650;
+  flex: none;
+  max-width: 45%;
+}
+html:has(#phone) {
+  scroll-padding-bottom: calc(env(safe-area-inset-bottom) + 4.5rem);
 }
