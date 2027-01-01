@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod checkpoint;
+#[cfg(feature = "web-companion")]
+mod companion;
 mod db;
 #[cfg(target_os = "macos")]
 mod dock_icon;
@@ -26,17 +28,26 @@ use worker::{Phase, Status, Worker};
 struct App {
     path: PathBuf,
     worker: Worker,
+    #[cfg(feature = "web-companion")]
+    host: companion::Host,
 }
 
 impl App {
     fn start(path: PathBuf, notify: impl Fn() + Send + 'static) -> Result<Self> {
         let worker = Worker::start(open(&path)?, notify)?;
-        Ok(Self { path, worker })
+        Ok(Self {
+            path,
+            worker,
+            #[cfg(feature = "web-companion")]
+            host: companion::Host::default(),
+        })
     }
 }
 
 #[derive(serde::Serialize)]
 struct Snapshot {
+    #[cfg(feature = "web-companion")]
+    companion: bool,
     development: bool,
     ready: bool,
     encrypted: bool,
@@ -73,6 +84,8 @@ fn snapshot(path: &Path, status: &Status, since: Option<i64>) -> Result<Snapshot
     let pending = c.query_row("SELECT count(*) FROM events WHERE sent=0", [], |r| r.get(0))?;
     let (phase, error) = status.read(&c, &folder, &last, pending)?;
     let snapshot = Snapshot {
+        #[cfg(feature = "web-companion")]
+        companion: true,
         development: DEVELOPMENT,
         ready: get(&c, "ready")? == "yes",
         encrypted: get(&c, "encrypted")? == "yes",
@@ -203,8 +216,18 @@ async fn action(
         mode.as_str(),
         "local" | "new" | "connect" | "secure" | "unlock" | "restore" | "recover"
     );
+    // Compaction changes the folder protocol, not the active planner.
+    // The early sync/compact branches above leave the isolated listener alone.
+    #[cfg(feature = "web-companion")]
+    let transition = if sync_needed {
+        Some(app.host.before_workspace_change().await)
+    } else {
+        None
+    };
     let db = app.path.clone();
     tauri::async_runtime::spawn_blocking(move || -> Result<()> {
+        #[cfg(feature = "web-companion")]
+        let _transition = transition;
         match mode.as_str() {
             "secure" | "unlock" => sync::setup_folder(&mut connect(&db)?, &mode, &path, &recovery),
             "seal" | "recover" => {
@@ -256,6 +279,12 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             #[cfg(target_os = "macos")]
             dock_icon::set_dock_icon,
+            #[cfg(feature = "web-companion")]
+            companion::companion_start,
+            #[cfg(feature = "web-companion")]
+            companion::companion_stop,
+            #[cfg(feature = "web-companion")]
+            companion::companion_status,
             state,
             journal_photos,
             journal_photo_counts,
@@ -269,7 +298,10 @@ fn main() {
         .expect("Unable to launch ByteDay")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
-                app.state::<App>().worker.shutdown();
+                let state = app.state::<App>();
+                #[cfg(feature = "web-companion")]
+                tauri::async_runtime::block_on(state.host.stop(true));
+                state.worker.shutdown();
             }
         })
 }

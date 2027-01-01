@@ -87,6 +87,10 @@ jobs:
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
       - run: cargo clippy --locked --release --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --locked --release --manifest-path src-tauri/Cargo.toml
+      - name: Check the opt-in Web Companion
+        run: |
+          npm run build:companion
+          cargo test --locked --release --manifest-path src-tauri/Cargo.toml --features web-companion companion
       - name: Build unsigned desktop package
         run: npm run tauri build -- --bundles ${{ matrix.bundle }}
 

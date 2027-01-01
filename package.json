@@ -10,7 +10,10 @@
     "test": "vitest run --environment jsdom",
     "test:e2e": "playwright test",
     "build:signed": "node scripts/build-signed.mjs",
-    "test:signing": "node --test scripts/check-signing.mjs"
+    "test:signing": "node --test scripts/check-signing.mjs",
+    "build:companion": "vite build companion",
+    "dev:desktop": "npm run build:companion && npm run dev",
+    "build:desktop": "npm run build:companion && npm run build"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",

@@ -7,6 +7,7 @@ import {
   type Appearance,
 } from "./useTheme";
 import { DockIconSettings, type useDockIcon } from "./DockIcon";
+import { WebCompanion } from "./WebCompanion";
 import { Updates } from "./Updates";
 import { useState } from "react";
 import { Protection, type ProtectionMode } from "./Protection";
@@ -197,6 +198,7 @@ export function Settings({
           {d.folder && <button onClick={() => run("local")}>Disconnect</button>}
         </div>
       </section>
+      {native && d.ready && d.companion && <WebCompanion />}
       {issues.length > 0 && (
         <section>
           <h2>Conflicts · {issues.length}</h2>

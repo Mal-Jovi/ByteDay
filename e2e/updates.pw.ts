@@ -8,7 +8,10 @@ async function desktop(page: Page, development = false, decorated = true) {
         __TAURI_INTERNALS__: {
           metadata: { currentWindow: { label: "main" } },
           transformCallback: () => 1,
-          async invoke(command: string, args: { version?: string }) {
+          async invoke(
+            command: string,
+            args: { version?: string; port?: number },
+          ) {
             if (command === "set_dock_icon") {
               sessionStorage.dockIcon = JSON.stringify(args);
               return;
@@ -42,6 +45,17 @@ async function desktop(page: Page, development = false, decorated = true) {
                 error: "",
                 ...JSON.parse(sessionStorage.syncState || "{}"),
               };
+            if (command.startsWith("companion_")) {
+              if (command === "companion_start") {
+                sessionStorage.listener = String(args.port);
+              }
+              if (command === "companion_stop") delete sessionStorage.listener;
+              return {
+                port: Number(sessionStorage.listener || 49381),
+                listening: !!sessionStorage.listener,
+                error: null,
+              };
+            }
             if (command === "check_update") {
               sessionStorage.checks = String(
                 Number(sessionStorage.checks || 0) + 1,
@@ -360,4 +374,37 @@ test("Mac Dock icon follows the palette and respects saved appearance overrides"
   await expect.poll(icon).toEqual({ palette: "monochrome", dark: false });
   await match.check();
   await expect.poll(icon).toEqual({ palette: "monochrome", dark: true });
+});
+
+test("Web Companion is opt-in and stays independent of compact sync status", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 840, height: 680 });
+  await desktop(page, true);
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  const panel = page.getByRole("region", { name: "Web Companion" });
+  await settings.click();
+  await expect(panel).toHaveCount(0);
+  await page.evaluate(() => {
+    sessionStorage.syncState = JSON.stringify({
+      companion: true,
+      folder: "Sample",
+      compact: "1/2",
+      phase: "synced",
+    });
+  });
+  await page.reload();
+  await settings.click();
+  const port = panel.getByLabel("Port");
+  await expect(port).toHaveValue("49381");
+  await port.fill("50123");
+  await port.press("Enter");
+  await expect(panel.getByLabel("Local address")).toHaveValue(
+    "http://127.0.0.1:50123/",
+  );
+  await expect(page.getByText(/1\/2 devices verified/)).toBeVisible();
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await settings.click();
+  await panel.getByRole("button", { name: "Stop preview" }).press("Enter");
+  await expect(panel.getByRole("status")).toHaveText("Off");
 });

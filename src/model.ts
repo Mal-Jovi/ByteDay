@@ -31,6 +31,7 @@ export type Row = {
 };
 export type Snapshot = {
   development: boolean;
+  companion?: boolean;
   encrypted: boolean;
   compact?: "offer" | "checking" | "ready" | "skipped" | `${number}/${number}`;
   rows: Row[];

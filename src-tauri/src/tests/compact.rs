@@ -411,3 +411,35 @@ fn interrupted_marker_switch_reuses_staged_parts_and_backup() {
     assert_eq!(history(&a), history(&b));
     assert!(files(&folder, "json").is_empty());
 }
+
+#[cfg(feature = "web-companion")]
+#[tokio::test]
+async fn companion_serves_through_compaction_without_becoming_a_writer() {
+    let (d, mut a, mut b, folder, id) = setup();
+    let host = crate::companion::Host::default();
+    let port = std::net::TcpListener::bind(("127.0.0.1", 0))
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let path = d.path().join("devices/a");
+    let before = history(&a);
+    let generation = get(&a, "generation").unwrap();
+    host.start(path, port).await.unwrap();
+    choose_compaction(&mut a, true).unwrap();
+    reconcile(&mut a).unwrap();
+    reconcile(&mut b).unwrap();
+    assert_eq!(history(&a), before);
+    assert_eq!(get(&a, "generation").unwrap(), generation);
+    assert_eq!(files(&folder, "bdsnap").len(), 1);
+    change(&mut b, id, "title", "After upgrade", false);
+    reconcile(&mut b).unwrap();
+    reconcile(&mut a).unwrap();
+    assert_eq!(row(&a, id).fields["title"], "After upgrade");
+    assert_eq!(history(&a), history(&b));
+    assert_eq!(pending(&a), 0);
+    assert!(tokio::net::TcpStream::connect(("127.0.0.1", port))
+        .await
+        .is_ok());
+    host.stop(true).await;
+}
