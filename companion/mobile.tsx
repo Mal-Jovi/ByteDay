@@ -8,6 +8,7 @@ const element = document.getElementById("phone")!;
 let root: Root | undefined;
 let stop: (() => void) | undefined;
 let owner: string | undefined;
+let last: Planner | undefined;
 
 export function maskPlanner() {
   element.hidden = true;
@@ -19,6 +20,7 @@ export function closePlanner() {
   root?.unmount();
   root = undefined;
   owner = undefined;
+  last = undefined;
   delete document.documentElement.dataset.palette;
   delete document.documentElement.dataset.theme;
 }
@@ -34,7 +36,14 @@ export function openPlanner(
   owner = session.csrf;
   root ??= createRoot(element);
   const visible = new AbortController();
-  const actions = { session, signOut, expired, visibility: visible.signal };
+  const actions = {
+    session,
+    signOut,
+    expired: () => {
+      if (owner === session.csrf) expired();
+    },
+    visibility: visible.signal,
+  };
   let active: AbortController | undefined;
   let current: Planner | undefined;
   let timer: number | undefined;
@@ -42,13 +51,35 @@ export function openPlanner(
   function render(error = false) {
     flushSync(() =>
       root?.render(
-        <Shell {...actions} planner={current} error={error} retry={refresh} />,
+        <Shell
+          {...actions}
+          planner={current ?? last}
+          error={error}
+          retry={refresh}
+        />,
       ),
     );
     document.getElementById("access")!.hidden = true;
     element.hidden = false;
   }
-  async function refresh() {
+  let reading: Promise<void> | undefined;
+  let queued = false;
+  function refresh(): Promise<void> {
+    if (reading) {
+      queued = true;
+      return reading;
+    }
+    reading = (async () => {
+      do {
+        queued = false;
+        await read();
+      } while (queued);
+    })().finally(() => {
+      reading = undefined;
+    });
+    return reading;
+  }
+  async function read() {
     if (active || document.hidden || visible.signal.aborted) return;
     clearTimeout(timer);
     const controller = (active = new AbortController());
@@ -62,6 +93,7 @@ export function openPlanner(
       if (controller !== active) return;
       if (data.role !== session.role) return expired();
       current = data;
+      if (session.role === "full") last = data;
       failures = 0;
       render();
     } catch (e) {
@@ -107,21 +139,27 @@ function Shell(
     visibility: AbortSignal;
     planner?: Planner;
     error: boolean;
-    retry: () => void;
+    retry: () => Promise<void>;
   },
 ) {
   const { planner, error, retry } = props;
-  if (error)
-    return (
-      <main>
-        <h1>Connection lost</h1>
-        <p>
-          Check that ByteDay is open on your desktop and your private connection
-          is online.
-        </p>
-        <button onClick={retry}>Reconnect</button>
-      </main>
-    );
-  if (!planner) return null;
-  return <Phone {...props} planner={planner} />;
+  return (
+    <>
+      {error && (
+        <main>
+          <h1>Connection lost</h1>
+          <p>
+            Check that ByteDay is open on your desktop and your private
+            connection is online.
+          </p>
+          <button onClick={retry}>Reconnect</button>
+        </main>
+      )}
+      {planner && (
+        <div hidden={error}>
+          <Phone {...props} offline={error} planner={planner} />
+        </div>
+      )}
+    </>
+  );
 }

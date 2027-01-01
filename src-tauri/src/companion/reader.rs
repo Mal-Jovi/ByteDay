@@ -1,4 +1,4 @@
-//! Only this capability crosses from the HTTP server into planner storage.
+//! Project planner rows for paired browsers without exposing native metadata.
 //! All reads use a generation-checked, read-only SQLite transaction.
 use super::pairing::Role;
 use crate::{
@@ -23,7 +23,7 @@ pub(super) struct Reader {
     pub status: Arc<Status>,
 }
 
-fn digest(input: &[u8]) -> String {
+pub(super) fn digest(input: &[u8]) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(input))
 }
 
@@ -35,10 +35,25 @@ fn cursor(generation: &str, position: i64) -> String {
     )
 }
 
-fn day(s: &str) -> bool {
+pub(super) fn day(s: &str) -> bool {
     s.len() == 10 && NaiveDate::parse_from_str(s, "%Y-%m-%d").is_ok_and(|d| d.to_string() == s)
 }
 
+pub(super) fn revision(heads: &[Uuid]) -> String {
+    digest(&serde_json::to_vec(heads).unwrap())
+}
+pub(super) fn start(row: &Row) -> Option<String> {
+    row.fields
+        .get("start")
+        .filter(|s| day(s))
+        .cloned()
+        .or_else(|| {
+            Local
+                .timestamp_millis_opt(row.created)
+                .single()
+                .map(|t| t.date_naive().to_string())
+        })
+}
 fn project(mut row: Row) -> Value {
     let allowed: &[&str] = match row.kind.as_str() {
         "check" => &["routine", "date", "done"],
@@ -59,14 +74,13 @@ fn project(mut row: Row) -> Value {
         _ => &[],
     };
     row.fields.retain(|key, _| allowed.contains(&key.as_str()));
-    if row.kind == "routine" && !row.fields.get("start").is_some_and(|s| day(s)) {
-        if let Some(t) = Local.timestamp_millis_opt(row.created).single() {
-            row.fields
-                .insert("start".into(), t.date_naive().to_string());
+    if row.kind == "routine" {
+        if let Some(date) = start(&row) {
+            row.fields.insert("start".into(), date);
         }
     }
     json!({"id": row.id,"kind":row.kind,"created":row.created,"fields":row.fields,
-        "conflict":!row.conflicts.is_empty(),"revision":digest(&serde_json::to_vec(&row.heads).unwrap())})
+        "conflict":!row.conflicts.is_empty(),"revision":revision(&row.heads)})
 }
 
 fn journal(c: &Connection, date: &str, images: bool) -> anyhow::Result<Value> {

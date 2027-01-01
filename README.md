@@ -51,6 +51,6 @@ npm run tauri dev
 
 The dev app uses a separate local planner. Choose a disposable workspace if you’re testing sync. To build an installer for your platform, run `npm run tauri build`. Packages are written to `src-tauri/target/release/bundle/`. See the [release guide](RELEASE.md) for signing and validation.
 
-To test the optional Web Companion, run `npm run tauri dev -- --features web-companion` and follow the [private browser pairing guide](docs/plans/desktop-web-companion-02-pairing-handoff.md). Approval now grants [read-only access](docs/plans/desktop-web-companion-03-today-handoff.md) to the planner, including private journal entries and photos stored on this desktop.
+To test the optional Web Companion, run `npm run tauri dev -- --features web-companion` and follow the [private browser pairing guide](docs/plans/desktop-web-companion-02-pairing-handoff.md). Both roles can read the planner, including private journal entries and photos stored on this desktop. [Full planner](docs/plans/desktop-web-companion-04-edits-handoff.md) can also edit tasks, routines, check-ins and other goals.
 
 ByteDay bundles [Fraunces](https://github.com/undercasetype/Fraunces) for its title and headings. Its [copyright notice and SIL Open Font License](src/assets/fraunces/OFL.txt) are included.

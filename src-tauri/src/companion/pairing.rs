@@ -50,13 +50,16 @@ pub(super) struct Overview {
     browsers: Vec<Browser>,
 }
 
+pub(super) type Drafts = std::collections::HashMap<Uuid, super::writes::Command>;
 struct Entry {
+    drafts: Drafts,
     browser: Browser,
     verifier: [u8; 32],
 }
 
 #[derive(Default)]
 struct Book {
+    closed: bool,
     entries: Vec<Entry>,
     attempts: VecDeque<i64>,
 }
@@ -230,7 +233,11 @@ impl Pairing {
             }
         };
         let token = URL_SAFE_NO_PAD.encode(random()?);
+        if book.closed {
+            return Err(StatusCode::UNAUTHORIZED);
+        }
         book.entries.push(Entry {
+            drafts: Drafts::new(),
             verifier: self.verifier(&token),
             browser: Browser {
                 id: Uuid::new_v4(),
@@ -291,6 +298,36 @@ impl Pairing {
             browser.expires,
             csrf(token),
         ))
+    }
+
+    // Linearize the final permission check and commit with native revocation,
+    // sign-out and stop. Never wait for a SQLite writer while holding this lock.
+    pub fn full<T>(
+        &self,
+        token: &str,
+        supplied: &str,
+        action: impl FnOnce(&mut Drafts) -> T,
+    ) -> Result<T, StatusCode> {
+        let key = self.verifier(token);
+        let mut book = self.current(now());
+        let entry = book
+            .entries
+            .iter_mut()
+            .find(|e| e.verifier == key && e.browser.code.is_none())
+            .ok_or(StatusCode::UNAUTHORIZED)?;
+        if entry.browser.role != Some(Role::Full)
+            || !bool::from(csrf(token).as_bytes().ct_eq(supplied.as_bytes()))
+        {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        entry.browser.last = Some(now());
+        Ok(action(&mut entry.drafts))
+    }
+
+    pub fn close(&self) {
+        let mut book = self.book.lock().unwrap();
+        book.closed = true;
+        book.entries.clear();
     }
 
     pub fn sign_out(&self, token: &str, supplied: &str, time: i64) -> Result<(), StatusCode> {

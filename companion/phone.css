@@ -308,3 +308,155 @@ body:has(#phone:not([hidden])) {
     font-size: 0.7rem;
   }
 }
+
+#phone .new-items,
+#phone .dates,
+#phone .feedback {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+#phone .new-items {
+  margin: -0.35rem 0 1rem;
+}
+#phone .new-items button,
+#phone .feedback button,
+#phone .plan-editor fieldset button {
+  color: var(--accent);
+  font-weight: 650;
+  font-size: 0.92rem;
+}
+#phone .new-items button {
+  gap: 0.35rem;
+  padding: 0 0.8rem;
+  background: var(--wash);
+  border-radius: 0.6rem;
+}
+#phone .new-items svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+#phone .feedback:not(:empty) {
+  font-size: 0.9rem;
+  margin-bottom: 1rem;
+  justify-content: space-between;
+}
+#phone button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+#phone .tick {
+  justify-content: center;
+  margin-inline: -0.75rem;
+}
+#phone .edit-name {
+  width: 100%;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+  display: block;
+}
+#phone .finished .edit-name {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+#phone .line:has(.tick) {
+  padding-block: 0.45rem;
+}
+#phone summary {
+  padding: 0.75rem 0;
+  min-height: 44px;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--muted);
+}
+#phone .plan-editor {
+  box-sizing: border-box;
+  width: min(100%, 32rem);
+  max-width: 100%;
+  max-height: calc(100dvh - env(safe-area-inset-top) - 1rem);
+  margin: auto auto 0;
+  border: none;
+  border-radius: 1.35rem 1.35rem 0 0;
+  padding: 0 1.35rem calc(env(safe-area-inset-bottom) + 1.3rem);
+  background: var(--paper);
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+body:has(.plan-editor[open]) {
+  overflow: hidden;
+}
+#phone .plan-editor::backdrop {
+  background: #101b1b66;
+}
+#phone .plan-editor header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper);
+  margin: 0;
+  padding: 1rem 0 0.65rem;
+  border-bottom: 1px solid var(--edge);
+}
+#phone .plan-editor h2 {
+  margin: 0;
+  font-size: 1.65rem;
+}
+#phone .plan-editor header .primary {
+  font: 600 1rem "DM Sans Variable";
+  color: var(--paper);
+  background: var(--ink);
+}
+#phone .plan-editor [role="status"] {
+  min-height: 2.1rem;
+  padding-top: 0.45rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+#phone .plan-editor fieldset {
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  display: grid;
+  gap: 0.85rem;
+}
+#phone .plan-editor label {
+  font-weight: 600;
+}
+#phone .plan-editor textarea,
+#phone .plan-editor input,
+#phone .plan-editor select {
+  font:
+    400 1rem/1.45 "DM Sans Variable",
+    sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 0.6rem;
+  border: 1px solid var(--muted);
+  padding: 0.6rem 0.75rem;
+  width: 100%;
+  min-width: 0;
+}
+#phone .plan-editor textarea {
+  resize: vertical;
+}
+#phone .plan-editor .dates {
+  justify-content: space-between;
+}
+#phone .plan-editor label + .dates {
+  justify-content: flex-start;
+  gap: 1.2rem;
+  margin-top: -0.85rem;
+}
+#phone .plan-editor [role="alert"] {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 600;
+}
+@media (min-width: 40rem) {
+  #phone .plan-editor {
+    margin: auto;
+    border-radius: 1rem;
+  }
+}
