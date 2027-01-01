@@ -1,3 +1,4 @@
+import { SyncUpgrade } from "./SyncUpgrade";
 import { getVersion } from "@tauri-apps/api/app";
 import { version as previewVersion } from "../package.json";
 import { createRoot } from "react-dom/client";
@@ -155,6 +156,7 @@ function App() {
               </div>
               <CalendarPill today={planner.today} />
             </div>
+            <SyncUpgrade />
             {editing && <Editor row={editing} />}
           </main>
         )}

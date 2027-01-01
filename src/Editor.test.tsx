@@ -1,3 +1,4 @@
+import { SyncUpgrade } from "./SyncUpgrade";
 import {
   act,
   cleanup,
@@ -40,6 +41,7 @@ function Harness({ settings = false }: { settings?: boolean }) {
   if (!planner.loaded) return null;
   return (
     <Context.Provider value={planner}>
+      <SyncUpgrade />
       {settings && (
         <Settings
           appearance="system"
@@ -697,6 +699,43 @@ describe("privacy choices", () => {
     expect(ops).toHaveBeenCalledWith({ mode: "unlock", recovery: key });
     fireEvent.click(button("Cancel"));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  it("offers migration after a clean legacy sync and only shows progress while waiting", async () => {
+    state.folder = "/workspace";
+    state.phase = "checking";
+    state.compact = "offer";
+    const ops = nativeResponses();
+    await start(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    state.phase = "synced";
+    await incoming();
+    expect(screen.getByRole("dialog", { name: /fewer files/ })).toBeTruthy();
+    await act(async () => fireEvent.click(button("Upgrade sync")));
+    expect(ops).toHaveBeenCalledWith({ mode: "compact", recovery: undefined });
+    state.compact = "1/2";
+    await incoming();
+    expect(screen.getByText(/1\/2 devices verified/)).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    state.compact = "ready";
+    await incoming();
+    expect(screen.queryByText(/devices verified/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Upgrade sync" })).toBeNull();
+  });
+  it("remembers declining without leaving a Settings action", async () => {
+    state.folder = "/workspace";
+    state.phase = "synced";
+    state.compact = "offer";
+    const ops = nativeResponses();
+    await start(true);
+    await act(async () => fireEvent.click(button("Keep current format")));
+    expect(ops).toHaveBeenCalledWith({
+      mode: "skip_compact",
+      recovery: undefined,
+    });
+    state.compact = "skipped";
+    await incoming();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Upgrade sync" })).toBeNull();
   });
   it("requires explicit permission for a readable export, even with encrypted sync", async () => {
     state.folder = "/workspace";

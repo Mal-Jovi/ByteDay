@@ -34,6 +34,8 @@ The averages at the top stay anchored to today. The daily average is the share o
 
 Choose **Create a synced workspace** on the first computer. Save the recovery key for the default encrypted workspace, then choose a dedicated empty folder in your file-sync service. Keep the folder available offline on both computers. Once the service finishes transferring it, choose **Connect to a workspace** on the second computer and use the same folder and key.
 
+**Upgrading an existing folder** — Update ByteDay on every computer first. Choose **Upgrade sync** in the one-time prompt on just one computer. Let the folder transfer, then open ByteDay on your other computers. ByteDay keeps local backups and waits for the original writers to verify the snapshot before retiring the old files. Older releases cannot sync the upgraded folder. See [migration and recovery](SYNC.md#upgrading-a-folder).
+
 Connecting a planner merges its history into that folder, including journal entries and deleted records. Use a private folder you trust. Workspace encryption protects the synced files. Local planner data and drafts remain readable on the device. For backups, restores, and conflict handling, see the [sync guide](SYNC.md).
 
 ## Run ByteDay from source

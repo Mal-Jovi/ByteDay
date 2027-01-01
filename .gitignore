@@ -21,6 +21,10 @@ coverage/
 *.sqlite3-*
 ByteDay.json
 *.workspace
+*.bdsnap
+*.bdpack
+*.bdack
+*.pack-lock
 .byteday-*
 
 # Logs, editor files and OS metadata

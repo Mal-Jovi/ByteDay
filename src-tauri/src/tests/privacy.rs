@@ -51,7 +51,7 @@ fn encrypted_workspace_requires_a_valid_key_before_configuration_and_recovers_on
 fn reject_corrupt_or_plain_revisions_and_keep_unrelated_history() {
     let (_d, mut a, mut b, folder) = pair();
     let key = generate().unwrap();
-    setup_folder(&mut a, "secure", &folder, &key).unwrap();
+    legacy_folder(&mut a, "secure", &folder, &key).unwrap();
     let id = Uuid::new_v4();
     let valid = Uuid::new_v4();
     change(&mut a, id, "title", "Private", false);

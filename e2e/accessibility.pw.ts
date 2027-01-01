@@ -420,7 +420,7 @@ test("weekly history excludes pre-start days and drills down from a longer perio
     page.getByText("0 of 1 routine check-in", { exact: true }),
   ).toBeVisible();
   await log.click();
-  await expect(page.getByText("1/1")).toBeVisible();
+  await expect(page.getByText("1/1", { exact: true })).toBeVisible();
   await expect(page.getByText("100%")).toBeVisible();
   await button("Previous week").click();
   await expect(log).toHaveCount(0);

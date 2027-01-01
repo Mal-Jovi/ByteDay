@@ -28,14 +28,14 @@ impl Scan {
 }
 
 #[derive(PartialEq, Eq)]
-struct Stamp {
+pub(crate) struct Stamp {
     len: u64,
     modified: SystemTime,
     #[cfg(unix)]
     identity: (u64, u64, i64, i64),
 }
 impl Stamp {
-    fn read(path: &Path) -> io::Result<Self> {
+    pub(crate) fn read(path: &Path) -> io::Result<Self> {
         #[cfg(unix)]
         use std::os::unix::fs::MetadataExt;
         let m = fs::symlink_metadata(path)?;
@@ -57,6 +57,7 @@ impl Stamp {
 #[derive(Default)]
 pub struct Reconciler {
     files: HashMap<Uuid, Stamp>,
+    pub(crate) compact_files: Option<HashMap<PathBuf, Stamp>>,
     pub(crate) generation: Option<String>,
     pub(crate) verified: Option<Instant>,
     pub(crate) retry: bool,
