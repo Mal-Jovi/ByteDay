@@ -97,8 +97,9 @@ export function WebCompanion() {
       </div>
       <p>
         Approved browsers can read your planner, private journal and photos.
-        Full planner also allows edits to daily plans, goals and grids. Quitting
-        ByteDay, switching workspaces or restoring history stops the host.
+        Full planner also allows edits to daily plans, goals, grids, journal
+        entries and photos. Quitting ByteDay, switching workspaces or restoring
+        history stops the host.
       </p>
       <details>
         <summary>Set up private access with Tailscale Serve</summary>

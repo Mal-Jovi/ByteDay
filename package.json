@@ -14,13 +14,15 @@
     "test:signing": "node --test scripts/check-signing.mjs",
     "build:companion": "vite build companion",
     "dev:desktop": "npm run build:companion && npm run dev",
-    "build:desktop": "npm run build:companion && npm run build"
+    "build:desktop": "npm run build:companion && npm run build",
+    "test:host": "npm run build:companion && node scripts/check-companion.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",
     "@phosphor-icons/react": "^2.1.10",
     "@radix-ui/react-select": "^2.5.2",
     "@tauri-apps/api": "^2.13.0",
+    "heic-to": "1.6.7",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "uuid": "^14.0.3"

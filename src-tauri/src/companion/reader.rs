@@ -93,7 +93,10 @@ fn journal(c: &Connection, date: &str, images: bool) -> anyhow::Result<Value> {
         return Ok(Value::Null);
     };
     if images {
-        return Ok(json!(photos::list(c, id)?));
+        return Ok(json!(photos::list(c, id)?
+            .iter()
+            .map(|p| json!({"id":p.id,"mime":p.mime}))
+            .collect::<Vec<_>>()));
     }
     let count: usize = c.query_row(
         "SELECT count(*) FROM journal_photos WHERE journal=?",
@@ -106,7 +109,7 @@ fn journal(c: &Connection, date: &str, images: bool) -> anyhow::Result<Value> {
 fn entry(mut row: Row, count: usize) -> Value {
     row.fields
         .retain(|k, _| matches!(k.as_str(), "date" | "rating" | "wins" | "notes" | "next"));
-    json!({"id":row.id,"fields":row.fields,"count":count,"conflict":!row.conflicts.is_empty()})
+    json!({"id":row.id,"revision":revision(&row.heads),"fields":row.fields,"count":count,"conflict":!row.conflicts.is_empty()})
 }
 
 fn history(c: &Connection, before: &str) -> anyhow::Result<Value> {
@@ -141,6 +144,35 @@ type Query<'a> = HashMap<&'a str, &'a str>;
 const BAD: StatusCode = StatusCode::BAD_REQUEST;
 const BUSY: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
 impl Reader {
+    pub fn photo(&self, date: &str, id: &str, at: &str) -> Result<(String, Vec<u8>), StatusCode> {
+        if !day(date) || Uuid::parse_str(id).is_err() {
+            return Err(BAD);
+        }
+        let mut db = Connection::open_with_flags(&self.path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(|_| BUSY)?;
+        let tx = db.transaction().map_err(|_| BUSY)?;
+        if db::get(&tx, "ready").map_err(|_| BUSY)? != "yes"
+            || db::get(&tx, "generation").map_err(|_| BUSY)? != self.generation
+        {
+            return Err(StatusCode::UNAUTHORIZED);
+        }
+        if cursor(&self.generation, db::cursor(&tx).map_err(|_| BUSY)?) != at {
+            return Err(StatusCode::CONFLICT);
+        }
+        let entry = journal(&tx, date, false).map_err(|_| BUSY)?;
+        let key = entry["id"].as_str().ok_or(StatusCode::NOT_FOUND)?;
+        let result: (String, Vec<u8>) = tx
+            .query_row(
+                "SELECT mime,bytes FROM journal_photos WHERE journal=? AND id=?",
+                [key, id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(|_| StatusCode::NOT_FOUND)?;
+        if !matches!(result.0.as_str(), "image/jpeg" | "image/webp" | "image/png") {
+            return Err(BAD);
+        }
+        Ok(result)
+    }
     pub fn read(&self, route: &str, query: &str, role: Role) -> Result<Vec<u8>, StatusCode> {
         let mut params = Query::new();
         if !query.is_empty() {

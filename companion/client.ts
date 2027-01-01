@@ -6,6 +6,7 @@ export type Entry = {
   id: string;
   fields: Fields;
   count: number;
+  revision: string;
   conflict: boolean;
 };
 type Change =
@@ -47,8 +48,25 @@ export function client(signal: AbortSignal) {
       read<{ entries: Entry[]; next: string | null }>(
         "journal?at=" + at + (before ? "&before=" + before : ""),
       ),
+    photo: async (date: string, at: string, id: string) => {
+      const r = await fetch("/api/v1/photo", {
+        signal,
+        cache: "no-store",
+        redirect: "error",
+        headers: {
+          "X-ByteDay": "1",
+          "X-Journal-Date": date,
+          "X-Photo-Id": id,
+          "X-Planner-Cursor": at,
+        },
+      });
+      if (!r.ok) throw r.status;
+      return r.blob();
+    },
     photos: (date: string, at: string) =>
-      read<JournalPhoto[] | null>("photos?date=" + date + "&at=" + at),
+      read<Omit<JournalPhoto, "data">[] | null>(
+        "photos?date=" + date + "&at=" + at,
+      ),
   };
 }
 

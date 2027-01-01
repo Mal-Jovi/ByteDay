@@ -163,6 +163,16 @@ test("read-only phone shares the host day, reports, photos and navigation withou
       return route.fulfill({
         json: entry,
       });
+    if (url.pathname.endsWith("/photo")) {
+      expect(request.headers()["x-photo-id"]).toBe("1");
+      return route.fulfill({
+        contentType: "image/png",
+        body: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+          "base64",
+        ),
+      });
+    }
     if (url.pathname.endsWith("/photos"))
       return route.fulfill({
         json: [
@@ -354,8 +364,9 @@ test("full planner serializes edits, checks uncertain saves and recovers session
   await page.goBack();
   await expect(dialog).toHaveCount(0);
   await button("New task").click();
-  await dialog.getByLabel("Notes").fill("Unacknowledged");
   reachable = false;
+  await dialog.getByLabel("Notes").fill("Unacknowledged");
+  await expect(dialog.getByRole("alert")).toContainText("desktop connection");
   await page.evaluate(() => {
     window.dispatchEvent(new Event("pagehide"));
     window.dispatchEvent(new Event("pageshow"));

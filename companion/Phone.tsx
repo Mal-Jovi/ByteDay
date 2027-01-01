@@ -666,6 +666,8 @@ export function Phone({
           (goal ? grid(goal) : <p>This goal is no longer available.</p>)}
         {(page === "Today" || page === "Journal") && (
           <Reflection
+            api={full ? api : undefined}
+            disabled={disabled}
             visibility={visibility}
             key={page}
             planner={planner}
@@ -717,7 +719,7 @@ export function Phone({
               expires {new Date(session.expires * 1000).toLocaleString()} or
               when the host stops.{" "}
               {full
-                ? "You can edit tasks, routines, check-ins, goals, grid actions and other goals."
+                ? "You can edit tasks, routines, check-ins, goals, grid actions, other goals, journal entries and photos."
                 : "This browser has read-only access."}
             </p>
             <button className="primary" onClick={signOut}>

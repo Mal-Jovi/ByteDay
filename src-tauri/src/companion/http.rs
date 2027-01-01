@@ -174,18 +174,48 @@ async fn route(
             return Err(StatusCode::BAD_REQUEST);
         }
         let token = credential.as_ref().map(Cookie::value).unwrap_or_default();
+        if parts.method == Method::GET && endpoint == "photo" {
+            pairing.session(token, now())?;
+            let reader = reader.clone();
+            let header = |name| {
+                single(headers, name)?
+                    .map(str::to_owned)
+                    .ok_or(StatusCode::BAD_REQUEST)
+            };
+            let date = header("x-journal-date")?;
+            let id = header("x-photo-id")?;
+            let at = header("x-planner-cursor")?;
+            let (mime, bytes) = tokio::task::spawn_blocking(move || reader.photo(&date, &id, &at))
+                .await
+                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)??;
+            pairing.session(token, now())?;
+            return Ok(Response::builder()
+                .header(CONTENT_TYPE, mime)
+                .body(Full::new(Bytes::from(bytes)))
+                .unwrap());
+        }
         if parts.method == Method::POST {
             if single(headers, "content-type")? != Some("application/json") {
                 return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
             }
-            if matches!(endpoint, "mutate" | "receipt" | "drafts" | "draft") {
+            if matches!(
+                endpoint,
+                "mutate" | "receipt" | "reflection" | "reflection-receipt" | "drafts" | "draft"
+            ) {
                 let csrf = single(headers, "x-csrf-token")?.unwrap_or_default();
                 pairing.full(token, csrf, |_| ())?;
-                let data = Limited::new(body, 128 * 1024)
-                    .collect()
-                    .await
-                    .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?
-                    .to_bytes();
+                let data = Limited::new(
+                    body,
+                    if matches!(endpoint, "reflection" | "reflection-receipt") {
+                        1024 * 1024
+                    } else {
+                        128 * 1024
+                    },
+                )
+                .collect()
+                .await
+                .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?
+                .to_bytes();
                 let access = Access {
                     pairing: pairing.clone(),
                     token: token.to_owned(),
@@ -273,6 +303,14 @@ async fn route(
     let (mime, content): (&str, &[u8]) = match path {
         "/" => ("text/html; charset=utf-8", PAGE.as_bytes()),
         STYLE_PATH => ("text/css; charset=utf-8", STYLE.as_bytes()),
+        #[cfg(companion_bundle)]
+        concat!("/assets/", env!("COMPANION_HEIC")) => (
+            "text/javascript; charset=utf-8",
+            include_bytes!(concat!(
+                "../../../companion/dist/assets/",
+                env!("COMPANION_HEIC")
+            )),
+        ),
         SCRIPT_PATH => ("text/javascript; charset=utf-8", SCRIPT.as_bytes()),
         "/manifest.webmanifest" => (
             "application/manifest+json",
@@ -300,6 +338,7 @@ async fn respond(
     reader: &Reader,
     changed: &Option<Changed>,
 ) -> Result<Reply, Infallible> {
+    let worker = req.uri().path().starts_with("/assets/heic-");
     let mut response = route(req, expected, pairing, reader, changed)
         .await
         .unwrap_or_else(|status| {
@@ -313,6 +352,14 @@ async fn respond(
     headers.insert("cache-control", "no-store".parse().unwrap());
     headers.insert("x-content-type-options", "nosniff".parse().unwrap());
     headers.insert("referrer-policy", "no-referrer".parse().unwrap());
-    headers.insert("content-security-policy","default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; manifest-src 'self'; font-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'".parse().unwrap());
+    headers.insert("content-security-policy","default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob:; worker-src 'self'; manifest-src 'self'; font-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'".parse().unwrap());
+    if worker {
+        headers.insert(
+            "content-security-policy",
+            "default-src 'none'; script-src 'wasm-unsafe-eval'"
+                .parse()
+                .unwrap(),
+        );
+    }
     Ok(response)
 }

@@ -256,9 +256,10 @@ async fn action(
         let _transition = transition;
         match mode.as_str() {
             "secure" | "unlock" => sync::setup_folder(&mut connect(&db)?, &mode, &path, &recovery),
-            "seal" | "recover" => {
-                sync::archive_with_key(&mut connect(&db)?, &mode, &path, &recovery)
+            "restore" | "recover" => {
+                sync::restore_on_desktop(&mut connect(&db)?, &mode, &path, &recovery)
             }
+            "seal" => sync::archive_with_key(&mut connect(&db)?, &mode, &path, &recovery),
             _ => operate(&db, &mode, &path),
         }
     })

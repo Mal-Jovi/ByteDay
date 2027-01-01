@@ -1,20 +1,25 @@
 import { useEffect, useState, useRef } from "react";
 import { client, type Planner, type Entry } from "./client";
 import { prompts } from "../src/agenda";
-import type { JournalPhoto } from "../src/journalPhoto";
+import { dataUrl, type JournalPhoto } from "../src/journalPhoto";
 import { format } from "../src/model";
 import { CaretRight } from "../src/icons";
 
+import { PhotoViewer } from "../src/PhotoViewer";
+import { JournalEditor } from "./JournalEditor";
+import { command, type Writer, type JournalChange } from "./edits";
 type Props = {
+  api?: Writer;
+  disabled: boolean;
   planner: Planner;
   visibility: AbortSignal;
   today: boolean;
   date: string;
   select: (day: string) => void;
   expired: () => void;
-  retry: () => void;
+  retry: () => Promise<void>;
 };
-type Contents = {
+export type Contents = {
   date: string;
   cursor: string;
   entry: Entry | null;
@@ -23,6 +28,8 @@ type Contents = {
   next: string | null;
 };
 export function Reflection({
+  api,
+  disabled,
   planner,
   visibility,
   today,
@@ -31,6 +38,14 @@ export function Reflection({
   expired,
   retry,
 }: Props) {
+  const [editing, edit] = useState<Contents>();
+  const [removed, undo] = useState<JournalChange>();
+  const [notice, tell] = useState("");
+  const [view, show] = useState<number>();
+  useEffect(() => {
+    show(undefined);
+    tell("");
+  }, [date, visibility, planner.cursor]);
   const [contents, set] = useState<Contents>();
   const [error, fail] = useState(false);
   const [limit, more] = useState(1);
@@ -56,11 +71,16 @@ export function Reflection({
           : null;
       const same = previous?.date === date;
       const entry = same ? previous.entry : await api.journal(date, cursor);
-      const photos = same
-        ? previous.photos
-        : entry?.count
-          ? await api.photos(date, cursor)
-          : [];
+      const photos: JournalPhoto[] = same ? previous.photos : [];
+      if (!same && entry?.count) {
+        const metadata = await api.photos(date, cursor);
+        if (!metadata || metadata.length !== entry.count) throw Error();
+        for (const photo of metadata) {
+          const blob = await api.photo(date, cursor, photo.id);
+          if (blob.type !== photo.mime || !blob.size) throw Error();
+          photos.push({ ...photo, data: (await dataUrl(blob)).split(",")[1] });
+        }
+      }
       const entries = previous?.entries.slice() ?? [];
       let pages = previous?.pages ?? 0;
       let next: string | null = previous?.next ?? null;
@@ -75,7 +95,7 @@ export function Reflection({
           date,
           cursor,
           entry,
-          photos: photos ?? [],
+          photos,
           entries,
           next,
         };
@@ -123,9 +143,7 @@ export function Reflection({
           {entry?.conflict && <p>Review this reflection on desktop.</p>}
           {!entry ? (
             <p>
-              {today
-                ? "What went well today? Write a reflection on the desktop."
-                : "No reflection for this date."}
+              {today ? "What went well today?" : "No reflection for this date."}
             </p>
           ) : (
             <>
@@ -141,15 +159,47 @@ export function Reflection({
               )}
               <div className="strip">
                 {data.photos.map((photo, i) => (
-                  <img
-                    key={photo.id}
-                    src={"data:" + photo.mime + ";base64," + photo.data}
-                    alt={"Reflection photo " + (i + 1)}
-                  />
+                  <button key={photo.id} onClick={() => show(i)}>
+                    <img
+                      src={"data:" + photo.mime + ";base64," + photo.data}
+                      alt={"Reflection photo " + (i + 1)}
+                    />
+                  </button>
                 ))}
               </div>
             </>
           )}
+          {view !== undefined && data.photos[view] && (
+            <PhotoViewer
+              photos={data.photos}
+              initialIndex={view}
+              close={() => show(undefined)}
+            />
+          )}
+          {api && !entry?.conflict && (
+            <div className="goal-tools">
+              {!entry && removed?.entry.date === date ? (
+                <button
+                  disabled={disabled}
+                  onClick={async () => {
+                    try {
+                      await api.save(command(removed), retry);
+                      undo(undefined);
+                    } catch {
+                      tell("Couldn’t restore. Refresh and review this date.");
+                    }
+                  }}
+                >
+                  Undo reflection deletion
+                </button>
+              ) : (
+                <button disabled={disabled} onClick={() => edit(data)}>
+                  {entry ? "Edit reflection" : "New reflection"}
+                </button>
+              )}
+            </div>
+          )}
+          {notice && <p role="status">{notice}</p>}
           {!today && (
             <>
               <h2>Past reflections</h2>
@@ -179,6 +229,19 @@ export function Reflection({
             </>
           )}
         </>
+      )}
+      {api && editing && (
+        <JournalEditor
+          initial={editing}
+          latest={data}
+          visibility={visibility}
+          api={api}
+          refresh={retry}
+          close={(deleted) => {
+            undo(deleted);
+            edit(undefined);
+          }}
+        />
       )}
     </section>
   );
