@@ -27,6 +27,19 @@ import { Landscape } from "../src/Landscape";
 import { palettes, type Palette } from "../src/useTheme";
 import { areas } from "../src/gridLayout";
 import type { Planner, Session } from "./client";
+import { PlanEditor, type Editing } from "./PlanEditor";
+import {
+  writer,
+  command,
+  details,
+  editable,
+  SaveError,
+  type Editable,
+  type Command,
+  type Draft,
+  type Saved,
+} from "./edits";
+import { Plus } from "../src/icons";
 import { Reflection } from "./Reflection";
 
 const tabs = {
@@ -52,7 +65,8 @@ type Props = {
   session: Session;
   signOut: () => void;
   expired: () => void;
-  retry: () => void;
+  retry: () => Promise<void>;
+  offline: boolean;
 };
 
 function useNavigation() {
@@ -97,7 +111,96 @@ export function Phone({
   signOut,
   expired,
   retry,
+  offline,
 }: Props) {
+  const full = session.role === "full";
+  const api = writer(session, expired);
+  const [editing, edit] = useState<Editing>();
+  const [drafts, recover] = useState<Draft[]>([]);
+  const [notice, tell] = useState("");
+  const [failed, unconfirmed] = useState<Command>();
+  const [removed, undo] = useState<Saved & { kind: Editable }>();
+  const [saving, setSaving] = useState(false);
+  const lock = useRef(false);
+  const [logDay, pickDay] = useState("");
+  const connected = full && !offline && !visibility.aborted;
+  useEffect(() => {
+    if (!connected || editing) return;
+    let current = true;
+    api
+      .drafts()
+      .then((items) => {
+        if (current) recover(items);
+      })
+      .catch(() => {
+        if (current) tell("Couldn’t check for recovered drafts.");
+      });
+    return () => {
+      current = false;
+    };
+  }, [connected, visibility, editing]);
+  function open(kind: Editable, row?: Row) {
+    if (!connected || lock.current || failed) return;
+    tell("");
+    edit({ draft: command(details(kind, planner.day, row)), recovered: false });
+  }
+  async function apply(request: Command, again = false) {
+    if (!connected || lock.current || !navigator.onLine || (failed && !again))
+      return;
+    lock.current = true;
+    setSaving(true);
+    tell("Saving…");
+    try {
+      await api.save(request, retry, again);
+      tell(
+        planner.sync.phase === "local"
+          ? "Saved on desktop"
+          : "Saved on desktop · See Settings for sync",
+      );
+      if (request.change.type === "restore") undo(undefined);
+      unconfirmed(undefined);
+    } catch (e) {
+      const error = e instanceof SaveError ? e : new SaveError("unavailable");
+      tell(error.message);
+      unconfirmed(error.reason === "unknown" ? request : undefined);
+    } finally {
+      lock.current = false;
+      setSaving(false);
+    }
+  }
+  const disabled = !connected || saving || !!failed;
+  function tick(row: Row, date: string, log?: Row) {
+    if (row.kind === "routine") {
+      void apply(
+        command({
+          type: "check",
+          parent: row.heads[0],
+          routine: row.id,
+          date,
+          expected: log?.heads[0] ?? null,
+          done: !log || !done(log),
+        }),
+      );
+    } else if (editable(row)) {
+      void apply(
+        command({
+          type: "complete",
+          kind: row.kind,
+          id: row.id,
+          expected: row.heads[0],
+          done: !done(row),
+        }),
+      );
+    }
+  }
+  function add(kind: Editable) {
+    return (
+      <button key={kind} disabled={disabled} onClick={() => open(kind)}>
+        <Plus />
+        New {kind === "milestone" ? "other goal" : kind}
+      </button>
+    );
+  }
   const { place, go } = useNavigation();
   const { page } = place;
   const [palette, choose] = useState<Palette>("evergreen");
@@ -150,19 +253,46 @@ export function Phone({
           const parent = of("goal").find((g) => g.id === r.fields.goal);
           return (
             <div key={r.id} className={"line" + (finished ? " finished" : "")}>
-              <span
-                className={"mark" + (routine ? " round" : "")}
-                role="img"
-                aria-label={review ? "Review" : finished ? "Complete" : "Open"}
-              >
-                {review ? (
-                  <WarningCircle />
-                ) : finished ? (
-                  <Check weight="bold" />
-                ) : null}
-              </span>
+              {full && editable(r) && !review && !future ? (
+                <button
+                  className="tick"
+                  role="checkbox"
+                  aria-label={r.fields.title}
+                  aria-checked={!!finished}
+                  disabled={disabled}
+                  onClick={() => tick(r, day, log)}
+                >
+                  <span className={"mark" + (routine ? " round" : "")}>
+                    {finished && <Check weight="bold" />}
+                  </span>
+                </button>
+              ) : (
+                <span
+                  className={"mark" + (routine ? " round" : "")}
+                  role="img"
+                  aria-label={
+                    review ? "Review" : finished ? "Complete" : "Open"
+                  }
+                >
+                  {review ? (
+                    <WarningCircle />
+                  ) : finished ? (
+                    <Check weight="bold" />
+                  ) : null}
+                </span>
+              )}
               <div>
-                <span>{r.fields.title}</span>
+                {full && editable(r) && !r.conflicts.length ? (
+                  <button
+                    className="edit-name"
+                    disabled={disabled}
+                    onClick={() => open(r.kind, r)}
+                  >
+                    {r.fields.title}
+                  </button>
+                ) : (
+                  <span>{r.fields.title}</span>
+                )}
                 {review ? <small>Review on desktop</small> : null}
                 {parent && <small>{parent.fields.title}</small>}
                 {r.fields.notes && <small>{r.fields.notes}</small>}
@@ -266,6 +396,46 @@ export function Phone({
               <strong>{value}</strong>
             </div>
           ))}
+          {full && (
+            <>
+              <h2>Routine check-ins</h2>
+              <label>
+                Check-in date
+                <input
+                  type="date"
+                  max={day}
+                  value={logDay || day}
+                  onChange={(e) => pickDay(e.target.value)}
+                />
+              </label>
+              {of("routine")
+                .filter((r) => eligible(r, logDay || day, day))
+                .map((r) => {
+                  const log = of("check").find(
+                    (c) =>
+                      c.fields.date === (logDay || day) &&
+                      c.fields.routine === r.id,
+                  );
+                  const conflict = r.conflicts.length || log?.conflicts.length;
+                  return (
+                    <button
+                      key={r.id}
+                      className="line"
+                      role="checkbox"
+                      aria-checked={!!log && done(log)}
+                      disabled={disabled || !!conflict}
+                      onClick={() => tick(r, logDay || day, log)}
+                    >
+                      <span className="mark round">
+                        {log && done(log) && <Check />}
+                      </span>
+                      {r.fields.title}
+                      {conflict ? " · Review on desktop" : ""}
+                    </button>
+                  );
+                })}
+            </>
+          )}
           <h2>Routines</h2>
           {summary.logs.map((log) => (
             <button
@@ -331,7 +501,7 @@ export function Phone({
           ByteDay
           <button onClick={() => go("Settings")}>
             <Desktop />
-            Read only
+            {full ? "Full planner" : "Read only"}
           </button>
         </header>
         <h1 tabIndex={-1}>
@@ -339,6 +509,53 @@ export function Phone({
           <span>.</span>
         </h1>
         <small>{format(day, true)}</small>
+        {full && (
+          <>
+            {(page === "Today" || page === "Daily Plan") && (
+              <div className="new-items">
+                {add("task")}
+                {add("routine")}
+                {page === "Daily Plan" && add("milestone")}
+              </div>
+            )}
+            <div className="feedback" role="status">
+              {notice}
+              {failed && (
+                <button disabled={saving} onClick={() => apply(failed, true)}>
+                  Check and retry
+                </button>
+              )}
+              {removed && (
+                <button
+                  disabled={disabled}
+                  onClick={() =>
+                    apply(
+                      command({
+                        type: "restore",
+                        id: removed.id,
+                        kind: removed.kind,
+                        expected: removed.revision,
+                      }),
+                    )
+                  }
+                >
+                  Undo deletion
+                </button>
+              )}
+            </div>
+            {!editing &&
+              drafts.map((d) => (
+                <button
+                  className="line"
+                  key={d.change.editor}
+                  disabled={disabled}
+                  onClick={() => edit({ draft: d, recovered: true })}
+                >
+                  Resume draft · {d.change.title || d.change.kind}
+                </button>
+              ))}
+          </>
+        )}
         {page === "Today" && (
           <>
             <div className="art" aria-hidden="true">
@@ -358,7 +575,12 @@ export function Phone({
                 ? "All of today’s tasks are complete."
                 : "No tasks due today.",
             )}
-            {list("Completed tasks", agenda.completed)}
+            {agenda.completed.length > 0 && (
+              <details>
+                <summary>Completed tasks · {agenda.completed.length}</summary>
+                {list("Completed", agenda.completed)}
+              </details>
+            )}
             {list("Routines", agenda.routines, "No routines scheduled today.")}
             {goals(agenda.goals)}
           </>
@@ -372,7 +594,12 @@ export function Phone({
                 name === "Today" ? "No tasks due today." : undefined,
               ),
             )}
-            {list("Completed tasks", plan.completed)}
+            {plan.completed.length > 0 && (
+              <details>
+                <summary>Completed tasks · {plan.completed.length}</summary>
+                {list("Completed", plan.completed)}
+              </details>
+            )}
             {list("Routines", of("routine"))}
             {list("Other goals", of("milestone").sort(byTargetDate))}
           </>
@@ -436,7 +663,10 @@ export function Phone({
             <p>
               {session.role === "full" ? "Full planner" : "View only"} access
               expires {new Date(session.expires * 1000).toLocaleString()} or
-              when the host stops. Editing is unavailable in this preview.
+              when the host stops.{" "}
+              {full
+                ? "You can edit tasks, routines, routine check-ins and other goals."
+                : "This browser has read-only access."}
             </p>
             <button className="primary" onClick={signOut}>
               Sign out
@@ -444,6 +674,24 @@ export function Phone({
           </>
         )}
       </main>
+      {editing && full && (
+        <PlanEditor
+          editing={editing}
+          api={api}
+          planner={planner}
+          visibility={visibility}
+          offline={offline}
+          refresh={retry}
+          finish={(result) => {
+            if (result) {
+              undo({ ...result, kind: editing.draft.change.kind });
+              tell("Deleted on desktop");
+            }
+            edit(undefined);
+            recover([]);
+          }}
+        />
+      )}
       <nav aria-label="Planner">
         {Object.entries(tabs).map(([name, Icon]) => (
           <button

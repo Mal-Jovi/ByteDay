@@ -1,5 +1,6 @@
 use super::pairing::{now, Pairing, LIFETIME, PENDING};
 use super::reader::Reader;
+use super::writes::{Access, Changed};
 use cookie::{Cookie, SameSite};
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{
@@ -51,6 +52,7 @@ pub(super) async fn serve(
     mut stop: oneshot::Receiver<()>,
     pairing: Option<Arc<Pairing>>,
     reader: Reader,
+    changed: Option<Changed>,
 ) {
     let Ok(addr) = listener.local_addr() else {
         return;
@@ -70,18 +72,22 @@ pub(super) async fn serve(
                 let Ok((socket, _)) = result else { break };
                 let pairing = pairing.clone();
                 let reader=reader.clone();
+                let changed=changed.clone();
                 let expected = expected.clone();
                 connections.spawn(async move {
                     let mut http = http1::Builder::new();
                     http.keep_alive(false).max_buf_size(16 * 1024);
-                    let connection = http.serve_connection(TokioIo::new(socket), service_fn(|req| respond(req, &expected, pairing.as_deref(), &reader)));
+                    let connection = http.serve_connection(TokioIo::new(socket), service_fn(|req| respond(req, &expected, pairing.as_ref(), &reader,&changed)));
                     let _ = timeout(Duration::from_secs(5), connection).await;
                 });
             }
         }
     }
     drop(listener);
-    // No planner writes in this phase. Drain sockets before dropping session state.
+    // Detached blocking tasks also revalidate under this lock at commit.
+    if let Some(pairing) = pairing {
+        pairing.close();
+    }
     connections.shutdown().await;
 }
 
@@ -138,8 +144,9 @@ fn single<'a>(headers: &'a hyper::HeaderMap, key: &str) -> Result<Option<&'a str
 async fn route(
     request: Request<Incoming>,
     expected: &str,
-    pairing: Option<&Pairing>,
+    pairing: Option<&Arc<Pairing>>,
     reader: &Reader,
+    changed: &Option<Changed>,
 ) -> Result<Reply, StatusCode> {
     let (parts, body) = request.into_parts();
     let headers = &parts.headers;
@@ -158,9 +165,43 @@ async fn route(
         if (parts.method != Method::GET || origin.is_some()) && origin != Some(&pairing.origin) {
             return Err(StatusCode::FORBIDDEN);
         }
+        let cookies = single(headers, "cookie")?.unwrap_or_default();
+        let mut tokens = Cookie::split_parse(cookies)
+            .flatten()
+            .filter(|c| c.name() == COOKIE);
+        let credential = tokens.next();
+        if tokens.next().is_some() {
+            return Err(StatusCode::BAD_REQUEST);
+        }
+        let token = credential.as_ref().map(Cookie::value).unwrap_or_default();
         if parts.method == Method::POST {
             if single(headers, "content-type")? != Some("application/json") {
                 return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+            }
+            if matches!(endpoint, "mutate" | "receipt" | "drafts" | "draft") {
+                let csrf = single(headers, "x-csrf-token")?.unwrap_or_default();
+                pairing.full(token, csrf, |_| ())?;
+                let data = Limited::new(body, 128 * 1024)
+                    .collect()
+                    .await
+                    .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?
+                    .to_bytes();
+                let access = Access {
+                    pairing: pairing.clone(),
+                    token: token.to_owned(),
+                    csrf: csrf.to_owned(),
+                    reader: reader.clone(),
+                    changed: changed.clone(),
+                };
+                let route = endpoint.to_owned();
+                let (status, value) =
+                    tokio::task::spawn_blocking(move || access.handle(&route, &data))
+                        .await
+                        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+                pairing.full(token, csrf, |_| ())?;
+                let mut reply = json_reply(value, None);
+                *reply.status_mut() = status;
+                return Ok(reply);
             }
             let data = Limited::new(body, 256)
                 .collect()
@@ -176,15 +217,6 @@ async fn route(
                 return Err(StatusCode::BAD_REQUEST);
             }
         }
-        let cookies = single(headers, "cookie")?.unwrap_or_default();
-        let mut tokens = Cookie::split_parse(cookies)
-            .flatten()
-            .filter(|c| c.name() == COOKIE);
-        let credential = tokens.next();
-        if tokens.next().is_some() {
-            return Err(StatusCode::BAD_REQUEST);
-        }
-        let token = credential.as_ref().map(Cookie::value).unwrap_or_default();
         let time = now();
         if read {
             let (role, _, _) = pairing.session(token, time)?;
@@ -264,10 +296,11 @@ async fn route(
 async fn respond(
     req: Request<Incoming>,
     expected: &str,
-    pairing: Option<&Pairing>,
+    pairing: Option<&Arc<Pairing>>,
     reader: &Reader,
+    changed: &Option<Changed>,
 ) -> Result<Reply, Infallible> {
-    let mut response = route(req, expected, pairing, reader)
+    let mut response = route(req, expected, pairing, reader, changed)
         .await
         .unwrap_or_else(|status| {
             let mut builder = Response::builder().status(status);

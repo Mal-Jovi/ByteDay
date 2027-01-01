@@ -161,9 +161,14 @@ fn delayed_first_check_allows_local_operations_and_stale_generation_cannot_publi
     let target = folder.join(format!("{}.json", row(&a, id).heads[0]));
     let (signal, started) = mpsc::channel();
     let (resume, paused) = mpsc::channel();
+    let paused = std::sync::Mutex::new(paused);
     let app = App::start(path.clone(), move || {
         if signal.send(()).is_ok() {
-            paused.recv_timeout(Duration::from_secs(6)).unwrap();
+            paused
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(6))
+                .unwrap();
         }
     })
     .unwrap();

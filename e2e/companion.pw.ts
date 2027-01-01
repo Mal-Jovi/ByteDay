@@ -195,6 +195,7 @@ test("read-only phone shares the host day, reports, photos and navigation withou
     ),
   ).toBe(true);
   await expect(page.getByAltText("Reflection photo 1")).toBeVisible();
+  await page.locator("summary").click();
   await expect(page.getByText("Pack shoes")).toBeVisible();
   await expect(page.getByText("Review on desktop")).toBeVisible();
   await expect(page.getByText("Later")).toHaveCount(0);
@@ -239,4 +240,141 @@ test("read-only phone shares the host day, reports, photos and navigation withou
     ]),
   ).toEqual([0, 0, origin + "/"]);
   expect(errors).toEqual([]);
+});
+
+test("full planner serializes edits, checks uncertain saves and recovers session drafts", async ({
+  page,
+}) => {
+  const assets = companionAssets();
+  const origin = "https://companion.test";
+  const receipts = new Map<string, { id: string; revision: string }>();
+  let draft: any;
+  let task: any;
+  let reachable = true;
+  let responseLost = true;
+  let stale = false;
+  const written: string[] = [];
+  await page.setViewportSize({ width: 390, height: 760 });
+  await page.route(origin + "/**", async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    const asset = assets.get(path);
+    if (asset)
+      return route.fulfill({
+        body: readFileSync(asset[0]),
+        contentType: asset[1],
+      });
+    if (!reachable) return route.fulfill({ status: 503 });
+    if (path.endsWith("/session"))
+      return route.fulfill({
+        json: { role: "full", csrf: "test", expires: 2000000000 },
+      });
+    if (path.endsWith("/planner"))
+      return route.fulfill({
+        json: {
+          ...base,
+          role: "full",
+          cursor: String(receipts.size),
+          changes: task ? [task] : [],
+        },
+      });
+    if (path.endsWith("/journal"))
+      return route.fulfill({ body: "null", contentType: "application/json" });
+    if (req.method() !== "POST") return route.fulfill({ status: 404 });
+    expect(req.headers()["x-csrf-token"]).toBe("test");
+    expect(req.headers()["x-byteday"]).toBe("1");
+    const data = req.postDataJSON();
+    if (path.endsWith("/drafts")) {
+      if (data.discard) draft = undefined;
+      return route.fulfill({ json: { drafts: draft ? [draft] : [] } });
+    }
+    if (path.endsWith("/draft")) {
+      draft = data;
+      return route.fulfill({ json: {} });
+    }
+    if (path.endsWith("/receipt"))
+      return route.fulfill({
+        body: JSON.stringify(receipts.get(data.operation) ?? null),
+        contentType: "application/json",
+      });
+    expect(path).toBe("/api/v1/mutate");
+    const edit = data.change;
+    if (stale) {
+      stale = false;
+      task = {
+        ...task,
+        revision: "external",
+        fields: { ...task.fields, title: "Desktop change" },
+      };
+      return route.fulfill({ status: 409, json: { error: "stale" } });
+    }
+    expect(edit.expected).toBe(task?.revision ?? null);
+    expect(receipts.has(data.operation)).toBe(false);
+    const revision = String(receipts.size + 1);
+    task = {
+      id: edit.id,
+      kind: edit.kind,
+      created: 1,
+      conflict: false,
+      revision,
+      fields: { title: edit.title, notes: edit.notes, date: edit.date },
+    };
+    written.push(edit.title);
+    receipts.set(data.operation, { id: edit.id, revision });
+    draft = undefined;
+    if (responseLost) {
+      responseLost = false;
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return route.abort();
+    }
+    return route.fulfill({ json: { id: edit.id, revision } });
+  });
+  await page.goto(origin);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("New task").click();
+  const dialog = page.getByRole("dialog");
+  const title = dialog.getByLabel("Title");
+  await expect(dialog.getByLabel("Target date")).toHaveValue(day);
+  await title.fill("First");
+  await expect.poll(() => written.length).toBe(1);
+  await title.fill("Latest");
+  await button("Done").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(button("Latest")).toBeVisible();
+  expect(written).toEqual(["First", "Latest"]);
+  await button("Latest").click();
+  await title.fill("My change");
+  stale = true;
+  await button("Done").click();
+  await expect(dialog.getByText("Desktop change")).toBeVisible();
+  await expect(title).toHaveValue("My change");
+  await button("Apply my edits to this version").click();
+  await expect(dialog.getByText("Saved on desktop")).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await button("New task").click();
+  await dialog.getByLabel("Notes").fill("Unacknowledged");
+  reachable = false;
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("pagehide"));
+    window.dispatchEvent(new Event("pageshow"));
+  });
+  await expect(dialog).toBeHidden();
+  await expect(button("Reconnect")).toBeVisible();
+  reachable = true;
+  await button("Reconnect").click();
+  await expect(dialog.getByLabel("Notes")).toHaveValue("Unacknowledged");
+  await dialog.getByLabel("Notes").fill("Keep me");
+  await expect(dialog.getByRole("alert")).toHaveText("Enter a title to save.");
+  await page.reload();
+  await button("Resume draft · task").click();
+  await expect(dialog.getByLabel("Notes")).toHaveValue("Keep me");
+  page.once("dialog", (d) => d.accept());
+  await button("Discard edits").click();
+  await expect(dialog).toHaveCount(0);
+  expect(written).toEqual(["First", "Latest", "My change"]);
+  expect(
+    await page.evaluate(() => localStorage.length + sessionStorage.length),
+  ).toBe(0);
 });

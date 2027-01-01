@@ -27,18 +27,36 @@ use worker::{Phase, Status, Worker};
 
 struct App {
     path: PathBuf,
-    worker: Worker,
+    worker: Arc<Worker>,
     #[cfg(feature = "web-companion")]
     host: companion::Host,
 }
 
 impl App {
-    fn start(path: PathBuf, notify: impl Fn() + Send + 'static) -> Result<Self> {
-        let worker = Worker::start(open(&path)?, notify)?;
+    fn start(path: PathBuf, notify: impl Fn() + Send + Sync + 'static) -> Result<Self> {
+        let notify = Arc::new(notify);
+        let progress = notify.clone();
+        let worker = Arc::new(Worker::start(open(&path)?, move || progress())?);
+        #[cfg(feature = "web-companion")]
+        let host = {
+            // The worker owns the notifier. A stopped host or delayed response
+            // must not keep either the worker or its event sink alive.
+            let edits = Arc::downgrade(&worker);
+            let notify = Arc::downgrade(&notify);
+            companion::Host::new(
+                worker.status.clone(),
+                Arc::new(move || {
+                    if let (Some(worker), Some(emit)) = (edits.upgrade(), notify.upgrade()) {
+                        worker.changed();
+                        emit();
+                    }
+                }),
+            )
+        };
         Ok(Self {
             path,
             #[cfg(feature = "web-companion")]
-            host: companion::Host::new(worker.status.clone()),
+            host,
             worker,
         })
     }

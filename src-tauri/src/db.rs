@@ -103,8 +103,18 @@ pub fn edit_with_photos(
     photos: Option<crate::photos::PhotoChange>,
 ) -> Result<Id> {
     let tx = write_transaction(c)?;
+    let id = edit_in_transaction(&tx, input, photos)?;
+    tx.commit()?;
+    Ok(id)
+}
+
+pub(crate) fn edit_in_transaction(
+    tx: &Transaction<'_>,
+    input: Edit,
+    photos: Option<crate::photos::PhotoChange>,
+) -> Result<Id> {
     let is_journal = input.kind == "journal";
-    let history = events(&tx, Some(input.id))?;
+    let history = events(tx, Some(input.id))?;
     // Invalid and incomplete branches cannot block edits to a valid frontier.
     let (mut row, _) = view(history.iter().collect());
     ensure!(
@@ -151,11 +161,11 @@ pub fn edit_with_photos(
     fields.extend(input.fields);
     let id = Id::new_v4();
     insert(
-        &tx,
+        tx,
         &Event {
             schema: 1,
             id,
-            device: get(&tx, "device")?.parse()?,
+            device: get(tx, "device")?.parse()?,
             record: input.id,
             kind: input.kind,
             modified: chrono::Utc::now().timestamp_millis(),
@@ -171,8 +181,7 @@ pub fn edit_with_photos(
             is_journal && !input.deleted,
             "Photos require an active reflection."
         );
-        crate::photos::replace(&tx, input.id, change)?;
+        crate::photos::replace(tx, input.id, change)?;
     }
-    tx.commit()?;
     Ok(id)
 }

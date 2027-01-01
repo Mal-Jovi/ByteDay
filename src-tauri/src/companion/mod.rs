@@ -1,6 +1,7 @@
 mod http;
 mod pairing;
 mod reader;
+mod writes;
 use pairing::{Decision, Overview, Pairing};
 #[cfg(test)]
 mod tests;
@@ -71,6 +72,7 @@ impl Slot {
 pub struct Host {
     slot: Mutex<Slot>,
     status: Arc<crate::worker::Status>,
+    changed: Option<writes::Changed>,
     // A workspace operation can outlive the IPC call. Keep starts disabled
     // through the blocking operation. Shared guards let workspace actions
     // retain their existing concurrency and never block exit on provider I/O.
@@ -78,9 +80,10 @@ pub struct Host {
 }
 
 impl Host {
-    pub fn new(status: Arc<crate::worker::Status>) -> Self {
+    pub fn new(status: Arc<crate::worker::Status>, changed: writes::Changed) -> Self {
         Self {
             status,
+            changed: Some(changed),
             ..Self::default()
         }
     }
@@ -128,7 +131,13 @@ impl Host {
                 let (stop, receiver) = oneshot::channel();
                 slot.server = Some(Server {
                     stop,
-                    task: tokio::spawn(http::serve(listener, receiver, pairing.clone(), reader)),
+                    task: tokio::spawn(http::serve(
+                        listener,
+                        receiver,
+                        pairing.clone(),
+                        reader,
+                        self.changed.clone(),
+                    )),
                     pairing,
                 });
             }
@@ -147,6 +156,9 @@ impl Host {
         let mut slot = self.slot.lock().await;
         slot.exiting |= exiting;
         if let Some(server) = slot.server.take() {
+            if let Some(pairing) = &server.pairing {
+                pairing.close();
+            }
             let _ = server.stop.send(());
             let _ = server.task.await;
         }

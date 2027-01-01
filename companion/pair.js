@@ -103,8 +103,10 @@ async function run(action) {
     await action();
   } catch (status) {
     if (controller !== active) return;
-    closePlanner();
-    if (status === 401) {
+    // Keep an unacknowledged form masked across a failed foreground check.
+    // Only a validated session with the same owner may reopen it.
+    maskPlanner();
+    if (status === 401 || status === 403) {
       ready(
         state === "pending"
           ? "The request was denied or expired."

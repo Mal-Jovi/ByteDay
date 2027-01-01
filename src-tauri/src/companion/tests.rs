@@ -566,3 +566,284 @@ fn imports_and_compaction_preserve_the_reader_cursor_and_hide_sync_details() {
     reconcile(&mut a).unwrap();
     assert_eq!(read(&since)["changes"][0]["conflict"], true);
 }
+
+mod edits {
+    use super::*;
+    use crate::model::Edit;
+    use serde_json::{json, Value};
+    use uuid::Uuid;
+    fn approve(pair: &Pairing, role: pairing::Role) -> (String, String) {
+        let (token, _) = pair.request("", "phone", pairing::now()).unwrap();
+        let list = serde_json::to_value(pair.overview()).unwrap();
+        let pending = list["browsers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|browser| !browser["code"].is_null())
+            .unwrap();
+        let id = serde_json::from_value(pending["id"].clone()).unwrap();
+        pair.decide(Decision::Approve { id, role }).unwrap();
+        let token = pair.exchange(&token, pairing::now()).unwrap();
+        let csrf = pair.session(&token, pairing::now()).unwrap().2;
+        (
+            format!("__Host-ByteDay={token}"),
+            format!("X-CSRF-Token: {csrf}\r\n"),
+        )
+    }
+    async fn post(
+        port: u16,
+        session: &(String, String),
+        path: &str,
+        body: &Value,
+        status: u16,
+    ) -> Value {
+        let response = api(
+            port,
+            "POST",
+            path,
+            &session.0,
+            &session.1,
+            &body.to_string(),
+        )
+        .await;
+        assert!(
+            response.starts_with(&format!("HTTP/1.1 {status}")),
+            "{}",
+            response.lines().next().unwrap()
+        );
+        serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap_or(Value::Null)
+    }
+    fn save(id: Uuid, kind: &str) -> Value {
+        json!({"operation":Uuid::new_v4(),"change":{"type":"save","kind":kind,"editor":Uuid::new_v4(),"id":id,"expected":null,"title":"Walk","notes":"private","date":"","goal":null}})
+    }
+    async fn start(host: &Host, path: PathBuf) -> (u16, Arc<Pairing>) {
+        let p = port();
+        assert!(
+            host.start(path, p, Some(format!("https://{DOMAIN}")))
+                .await
+                .unwrap()
+                .listening
+        );
+        let pairing = host
+            .slot
+            .lock()
+            .await
+            .server
+            .as_ref()
+            .unwrap()
+            .pairing
+            .clone()
+            .unwrap();
+        (p, pairing)
+    }
+
+    #[tokio::test]
+    async fn permission_draft_isolation_retries_and_local_refresh() {
+        let (_dir, path) = planner();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let app = App::start(path.clone(), move || {
+            let _ = tx.send(());
+        })
+        .unwrap();
+        let (p, pair) = start(&app.host, path.clone()).await;
+        let viewer = approve(&pair, pairing::Role::View);
+        let first = approve(&pair, pairing::Role::Full);
+        let second = approve(&pair, pairing::Role::Full);
+        let id = Uuid::new_v4();
+        let create = save(id, "task");
+        for path in ["draft", "drafts", "receipt", "mutate"] {
+            post(p, &viewer, path, &create, 403).await;
+            post(p, &(first.0.clone(), second.1.clone()), path, &create, 403).await;
+            post(p, &("".into(), "".into()), path, &create, 401).await;
+        }
+        let mut bad = create.clone();
+        bad["change"]["done"] = json!("yes");
+        post(p, &first, "mutate", &bad, 400).await;
+        bad = create.clone();
+        bad["change"]["kind"] = json!("journal");
+        post(p, &first, "mutate", &bad, 400).await;
+        bad = create.clone();
+        bad["change"]["date"] = json!("2026-02-30");
+        post(p, &first, "mutate", &bad, 422).await;
+        bad = create.clone();
+        bad["change"]["title"] = json!("x".repeat(131072));
+        post(p, &first, "mutate", &bad, 413).await;
+        assert_eq!(post(p, &first, "receipt", &create, 200).await, Value::Null);
+        post(p, &first, "draft", &create, 200).await;
+        assert_eq!(
+            post(p, &first, "drafts", &json!({}), 200).await["drafts"][0],
+            create
+        );
+        assert_eq!(
+            post(p, &second, "drafts", &json!({}), 200).await["drafts"],
+            json!([])
+        );
+        let db = db::connect(&path).unwrap();
+        assert_eq!(db::cursor(&db).unwrap(), 0);
+        while rx.try_recv().is_ok() {}
+        let (a, b) = tokio::join!(
+            post(p, &first, "mutate", &create, 200),
+            post(p, &first, "mutate", &create, 200)
+        );
+        rx.recv_timeout(Duration::from_millis(500))
+            .expect("desktop notified immediately");
+        assert_eq!(a, b);
+        assert_eq!(a["id"], json!(id));
+        assert_eq!(db::cursor(&db).unwrap(), 1);
+        assert_eq!(
+            post(p, &first, "drafts", &json!({}), 200).await["drafts"],
+            json!([])
+        );
+        bad = create.clone();
+        bad["change"]["notes"] = json!("different");
+        assert_eq!(
+            post(p, &first, "mutate", &bad, 409).await["error"],
+            "operation"
+        );
+        app.host.stop(false).await;
+        let (p, pair) = start(&app.host, path.clone()).await;
+        let first = approve(&pair, pairing::Role::Full);
+        assert_eq!(post(p, &first, "receipt", &create, 200).await, a);
+        assert_eq!(post(p, &first, "mutate", &create, 200).await, a);
+        let change = |done| json!({"operation":Uuid::new_v4(),"change":{"type":"complete","kind":"task","id":id,"expected":a["revision"],"done":done}});
+        let newer = post(p, &first, "mutate", &change(true), 200).await;
+        assert_eq!(
+            post(p, &first, "mutate", &change(false), 409).await["error"],
+            "stale"
+        );
+        let remove = json!({"operation":Uuid::new_v4(),"change":{"type":"delete","kind":"task","id":id,"expected":newer["revision"]}});
+        let deleted = post(p, &first, "mutate", &remove, 200).await;
+        let restore = json!({"operation":Uuid::new_v4(),"change":{"type":"restore","kind":"task","id":id,"expected":deleted["revision"]}});
+        post(p, &first, "mutate", &restore, 200).await;
+        assert_eq!(db::cursor(&db).unwrap(), 4);
+        db.execute("DELETE FROM companion_receipts", []).unwrap();
+        post(p, &first, "mutate", &create, 409).await;
+        assert_eq!(db::cursor(&db).unwrap(), 4);
+        app.host.stop(true).await;
+    }
+    #[tokio::test]
+    async fn check_identity_parent_eligibility_and_competing_editors() {
+        let (_dir, path) = planner();
+        let mut c = db::connect(&path).unwrap();
+        let host = Host::default();
+        let (p, pair) = start(&host, path).await;
+        let one = approve(&pair, pairing::Role::Full);
+        let two = approve(&pair, pairing::Role::Full);
+        let routine = Uuid::new_v4();
+        let new = save(routine, "routine");
+        let result = post(p, &one, "mutate", &new, 200).await;
+        let today = chrono::Local::now().date_naive();
+        let check = |date: chrono::NaiveDate| json!({"operation":Uuid::new_v4(),"change":{"type":"check","routine":routine,"parent":result["revision"],"expected":null,"date":date.to_string(),"done":true}});
+        post(p, &one, "mutate", &check(today.pred_opt().unwrap()), 422).await;
+        post(p, &one, "mutate", &check(today.succ_opt().unwrap()), 422).await;
+        let ok = post(p, &one, "mutate", &check(today), 200).await;
+        assert_eq!(
+            ok["id"],
+            json!(Uuid::new_v5(
+                &Uuid::NAMESPACE_URL,
+                format!("check/{routine}{today}").as_bytes()
+            ))
+        );
+        post(p, &two, "mutate", &check(today), 409).await;
+        let mut another = check(today);
+        another["change"]["expected"] = ok["revision"].clone();
+        another["change"]["done"] = json!(false);
+        let mut edit1 = save(routine, "routine");
+        edit1["change"]["title"] = json!("Phone branch");
+        edit1["change"]["expected"] = result["revision"].clone();
+        let mut edit2 = edit1.clone();
+        edit2["operation"] = json!(Uuid::new_v4());
+        edit2["change"]["title"] = json!("Other");
+        let a = edit1.to_string();
+        let b = edit2.to_string();
+        let (left, right) = tokio::join!(
+            api(p, "POST", "mutate", &one.0, &one.1, &a),
+            api(p, "POST", "mutate", &two.0, &two.1, &b)
+        );
+        let mut codes = [&left[9..12], &right[9..12]];
+        codes.sort();
+        assert_eq!(codes, ["200", "409"]);
+        post(p, &one, "mutate", &another, 409).await;
+        let history = db::events(&c, Some(routine)).unwrap();
+        db::edit(
+            &mut c,
+            Edit {
+                id: routine,
+                kind: "routine".into(),
+                heads: vec![history[0].id],
+                fields: [("title".into(), "Desktop branch".into())].into(),
+                deleted: false,
+                resolve: false,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            post(p, &one, "mutate", &another, 409).await["error"],
+            "conflict"
+        );
+        assert_eq!(db::cursor(&c).unwrap(), 4);
+        host.stop(true).await;
+    }
+
+    #[tokio::test]
+    async fn revocation_while_waiting_for_writer_rolls_back() {
+        let (_dir, path) = planner();
+        let mut c = db::connect(&path).unwrap();
+        let host = Host::default();
+        let (p, pair) = start(&host, path).await;
+        let phone = approve(&pair, pairing::Role::Full);
+        let blocked = db::write_transaction(&mut c).unwrap();
+        let pending = tokio::spawn(async move {
+            post(p, &phone, "mutate", &save(Uuid::new_v4(), "task"), 401).await
+        });
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        pair.decide(Decision::RevokeAll).unwrap();
+        drop(blocked);
+        pending.await.unwrap();
+        assert_eq!(db::cursor(&c).unwrap(), 0);
+        host.stop(true).await;
+    }
+
+    #[tokio::test]
+    async fn linked_milestone_syncs_as_a_normal_event_without_receipts() {
+        use crate::{
+            sync::reconcile,
+            tests::{change, setup},
+        };
+        let (dir, mut desktop, mut peer, _, goal) = setup();
+        let host = Host::default();
+        let (p, pair) = start(&host, dir.path().join("devices/a")).await;
+        let phone = approve(&pair, pairing::Role::Full);
+        let id = Uuid::new_v4();
+        let mut create = save(id, "milestone");
+        create["change"]["goal"] = json!(Uuid::new_v4());
+        assert_eq!(
+            post(p, &phone, "mutate", &create, 409).await["error"],
+            "goal"
+        );
+        create["change"]["goal"] = json!(goal);
+        create["change"]["date"] = json!("2028-02-29");
+        let result = post(p, &phone, "mutate", &create, 200).await;
+        reconcile(&mut desktop).unwrap();
+        reconcile(&mut peer).unwrap();
+        let events = db::events(&peer, Some(id)).unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].fields["goal"], goal.to_string());
+        assert_eq!(events[0].fields["date"], "2028-02-29");
+        assert_eq!(
+            peer.query_row(
+                "SELECT count(*) FROM sqlite_master WHERE name='companion_receipts'",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+            0
+        );
+        change(&mut peer, goal, "title", "From the other desktop", false);
+        reconcile(&mut peer).unwrap();
+        reconcile(&mut desktop).unwrap();
+        assert_eq!(post(p, &phone, "mutate", &create, 200).await, result);
+        assert_eq!(db::events(&desktop, Some(id)).unwrap().len(), 1);
+        host.stop(true).await;
+    }
+}

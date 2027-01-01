@@ -60,8 +60,7 @@ function BrowserRow({
               <p>
                 {role === "view"
                   ? "View only shares your planner, private journal and photos."
-                  : "Full planner shares your planner, private journal and photos."}{" "}
-                Both roles are read-only in this preview.
+                  : "Full planner shares your planner, private journal and photos. This browser can create, edit, complete, delete and restore tasks, routines and other goals, and change routine check-ins."}
               </p>
             </>
           )}
