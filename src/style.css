@@ -1547,6 +1547,18 @@ label .dropdown-trigger {
   font-size: 29px;
   color: var(--accent);
 }
+.companion {
+  margin-top: 14px;
+}
+.companion .inline {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+}
+.companion input[readonly] {
+  font-variant-numeric: tabular-nums;
+}
 .workspace-status .actions {
   margin-bottom: 0;
 }

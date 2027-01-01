@@ -1,0 +1,62 @@
+:root {
+  color-scheme: light dark;
+  --sky: #e5ecec;
+  --sun: #198458;
+  --muted: #53605a;
+  --edge: #d2dbd6;
+  background: #f8faff;
+  color: #151d19;
+  font: 100%/1.55 system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sky: #364743;
+    --sun: #97e1bb;
+    --muted: #beccc5;
+    --edge: #3c4943;
+    background: #18201d;
+    color: #f2f7f5;
+  }
+}
+body {
+  margin: 0;
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+}
+main {
+  width: min(35rem, 86%);
+  padding-block: 2rem;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  font: bold 1.375rem Georgia, serif;
+}
+header svg {
+  color: var(--sun);
+}
+.landscape {
+  display: block;
+  width: 100%;
+  margin-block: 1.75rem;
+  border-radius: 0.625rem;
+}
+h1 {
+  margin: 0;
+  font: 600 clamp(2rem, 6vw, 3rem)/1.1 Georgia, serif;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+p {
+  margin: 1rem 0 2rem;
+  max-width: 44ch;
+  font-size: 1.0625rem;
+}
+footer {
+  border-top: 1px solid var(--edge);
+  padding-top: 1rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}

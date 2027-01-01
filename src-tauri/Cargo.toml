@@ -2,9 +2,15 @@
 name="byteday"
 version="0.1.10"
 edition="2021"
+[features]
+web-companion = ["dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio"]
 [build-dependencies]
 tauri-build= { version = "2", features = [] }
 [dependencies]
+hyper = { version = "1", features = ["server", "http1"], optional = true }
+hyper-util = { version = "0.1", features = ["tokio"], optional = true }
+http-body-util = { version = "0.1", optional = true }
+tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"], optional = true }
 crc32fast = "1"
 sha2 = "0.11"
 base64 = "0.22"
