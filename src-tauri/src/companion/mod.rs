@@ -1,4 +1,6 @@
 mod http;
+mod pairing;
+use pairing::{Decision, Overview, Pairing};
 #[cfg(test)]
 mod tests;
 
@@ -13,16 +15,18 @@ use tokio::{
 
 const DEFAULT_PORT: u16 = if DEVELOPMENT { 49381 } else { 49380 };
 
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+#[derive(serde::Serialize)]
 pub struct Status {
     port: u16,
     listening: bool,
+    access: Option<Overview>,
     error: Option<&'static str>,
 }
 
 struct Server {
     stop: oneshot::Sender<()>,
     task: JoinHandle<()>,
+    pairing: Option<Arc<Pairing>>,
 }
 
 struct Slot {
@@ -51,6 +55,11 @@ impl Slot {
         }
         Status {
             port: self.port,
+            access: self
+                .server
+                .as_ref()
+                .and_then(|s| s.pairing.as_ref())
+                .map(|p| p.overview()),
             listening: self.server.is_some(),
             error: self.error,
         }
@@ -67,7 +76,12 @@ pub struct Host {
 }
 
 impl Host {
-    pub async fn start(&self, path: PathBuf, port: u16) -> Result<Status, &'static str> {
+    pub async fn start(
+        &self,
+        path: PathBuf,
+        port: u16,
+        origin: Option<String>,
+    ) -> Result<Status, &'static str> {
         let _workspace = self
             .workspace
             .try_write()
@@ -79,13 +93,19 @@ impl Host {
         if port < 1024 {
             return Err("Choose a port between 1024 and 65535.");
         }
-        let ready = tauri::async_runtime::spawn_blocking(move || {
-            db::connect(&path).and_then(|c| db::get(&c, "ready"))
+        let generation = tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<_> {
+            let mut conn = db::connect(&path)?;
+            let tx = conn.transaction()?;
+            anyhow::ensure!(db::get(&tx, "ready")? == "yes", "Planner unavailable");
+            db::get(&tx, "generation")
         })
-        .await;
-        if !matches!(ready, Ok(Ok(value)) if value == "yes") {
-            return Err("Open a planner before starting the companion.");
-        }
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .ok_or("Open a planner before starting the companion.")?;
+        let pairing = origin
+            .map(|s| Pairing::new(&s, generation).map(Arc::new))
+            .transpose()?;
         slot.port = port;
         slot.error = None;
         match TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await {
@@ -93,7 +113,8 @@ impl Host {
                 let (stop, receiver) = oneshot::channel();
                 slot.server = Some(Server {
                     stop,
-                    task: tokio::spawn(http::serve(listener, receiver)),
+                    task: tokio::spawn(http::serve(listener, receiver, pairing.clone())),
+                    pairing,
                 });
             }
             Err(err) => {
@@ -126,8 +147,12 @@ impl Host {
 }
 
 #[tauri::command]
-pub async fn companion_start(app: State<'_, App>, port: u16) -> Result<Status, &'static str> {
-    app.host.start(app.path.clone(), port).await
+pub async fn companion_start(
+    app: State<'_, App>,
+    port: u16,
+    origin: Option<String>,
+) -> Result<Status, &'static str> {
+    app.host.start(app.path.clone(), port, origin).await
 }
 
 #[tauri::command]
@@ -138,4 +163,19 @@ pub async fn companion_stop(app: State<'_, App>) -> Result<Status, ()> {
 #[tauri::command]
 pub async fn companion_status(app: State<'_, App>) -> Result<Status, ()> {
     Ok(app.host.slot.lock().await.status())
+}
+
+#[tauri::command]
+pub async fn companion_decide(
+    app: State<'_, App>,
+    decision: Decision,
+) -> Result<Status, &'static str> {
+    let mut slot = app.host.slot.lock().await;
+    let pairing = slot
+        .server
+        .as_ref()
+        .and_then(|s| s.pairing.as_ref())
+        .ok_or("Pairing is off.")?;
+    pairing.decide(decision)?;
+    Ok(slot.status())
 }

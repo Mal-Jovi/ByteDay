@@ -51,4 +51,6 @@ npm run tauri dev
 
 The dev app uses a separate local planner. Choose a disposable workspace if you’re testing sync. To build an installer for your platform, run `npm run tauri build`. Packages are written to `src-tauri/target/release/bundle/`. See the [release guide](RELEASE.md) for signing and validation.
 
+To test the optional Web Companion, run `npm run tauri dev -- --features web-companion` and follow the [private browser pairing guide](docs/plans/desktop-web-companion-02-pairing-handoff.md). This development preview verifies access only. Planner data stays on the desktop.
+
 ByteDay bundles [Fraunces](https://github.com/undercasetype/Fraunces) for its title and headings. Its [copyright notice and SIL Open Font License](src/assets/fraunces/OFL.txt) are included.

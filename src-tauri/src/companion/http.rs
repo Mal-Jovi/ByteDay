@@ -1,5 +1,7 @@
 // This module has no app handle, database or filesystem access.
-use http_body_util::Full;
+use super::pairing::{now, Pairing, LIFETIME, PENDING};
+use cookie::{Cookie, SameSite};
+use http_body_util::{BodyExt, Full, Limited};
 use hyper::{
     body::{Bytes, Incoming},
     header::{ALLOW, CONTENT_LENGTH, CONTENT_TYPE},
@@ -8,6 +10,8 @@ use hyper::{
     Method, Request, Response, StatusCode,
 };
 use hyper_util::rt::TokioIo;
+use serde_json::json;
+use std::sync::Arc;
 use std::{convert::Infallible, time::Duration};
 use tokio::{net::TcpListener, sync::oneshot, task::JoinSet, time::timeout};
 
@@ -30,39 +34,31 @@ const STYLE: &str = include_str!("../../../companion/style.css");
 #[cfg(not(companion_bundle))]
 const STYLE_PATH: &str = "/style.css";
 
-async fn respond(request: Request<Incoming>) -> Result<Response<Full<Bytes>>, Infallible> {
-    let mut response = Response::builder()
-        .header("cache-control", "no-store")
-        .header("x-content-type-options", "nosniff")
-        .header("referrer-policy", "no-referrer")
-        .header("content-security-policy", "default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
-    let (mime, body) = match (request.method(), request.uri().path()) {
-        (&Method::GET | &Method::HEAD, "/") => ("text/html; charset=utf-8", PAGE),
-        (&Method::GET | &Method::HEAD, STYLE_PATH) => ("text/css; charset=utf-8", STYLE),
-        (&Method::GET | &Method::HEAD, _) => {
-            response = response.status(StatusCode::NOT_FOUND);
-            ("text/plain", "Not found")
-        }
-        _ => {
-            response = response
-                .status(StatusCode::METHOD_NOT_ALLOWED)
-                .header(ALLOW, "GET, HEAD");
-            ("text/plain", "Method not allowed")
-        }
-    };
-    let bytes = if request.method() == Method::HEAD {
-        Bytes::new()
-    } else {
-        Bytes::from_static(body.as_bytes())
-    };
-    Ok(response
-        .header(CONTENT_TYPE, mime)
-        .header(CONTENT_LENGTH, body.len())
-        .body(Full::new(bytes))
-        .unwrap())
-}
+#[cfg(companion_bundle)]
+const SCRIPT: &str = include_str!(concat!(
+    "../../../companion/dist/assets/",
+    env!("COMPANION_JS")
+));
+#[cfg(companion_bundle)]
+const SCRIPT_PATH: &str = concat!("/assets/", env!("COMPANION_JS"));
+#[cfg(not(companion_bundle))]
+const SCRIPT: &str = include_str!("../../../companion/pair.js");
+#[cfg(not(companion_bundle))]
+const SCRIPT_PATH: &str = "/pair.js";
 
-pub(super) async fn serve(listener: TcpListener, mut stop: oneshot::Receiver<()>) {
+pub(super) async fn serve(
+    listener: TcpListener,
+    mut stop: oneshot::Receiver<()>,
+    pairing: Option<Arc<Pairing>>,
+) {
+    let Ok(addr) = listener.local_addr() else {
+        return;
+    };
+    let expected: Arc<str> = pairing
+        .as_ref()
+        .map(|p| p.origin[8..].to_owned())
+        .unwrap_or_else(|| addr.to_string())
+        .into();
     let mut connections = JoinSet::new();
     loop {
         tokio::select! {
@@ -71,16 +67,193 @@ pub(super) async fn serve(listener: TcpListener, mut stop: oneshot::Receiver<()>
             Some(_) = connections.join_next(), if !connections.is_empty() => {},
             result = listener.accept(), if connections.len() < 16 => {
                 let Ok((socket, _)) = result else { break };
+                let pairing = pairing.clone();
+                let expected = expected.clone();
                 connections.spawn(async move {
                     let mut http = http1::Builder::new();
                     http.keep_alive(false).max_buf_size(16 * 1024);
-                    let connection = http.serve_connection(TokioIo::new(socket), service_fn(respond));
+                    let connection = http.serve_connection(TokioIo::new(socket), service_fn(|req| respond(req, &expected, pairing.as_deref())));
                     let _ = timeout(Duration::from_secs(5), connection).await;
                 });
             }
         }
     }
     drop(listener);
-    // All phase-one requests are cancellable, static reads.
+    // No planner writes in this phase. Drain sockets before dropping session state.
     connections.shutdown().await;
+}
+
+type Reply = Response<Full<Bytes>>;
+const COOKIE: &str = "__Host-ByteDay";
+const API: &str = "/api/v1/";
+
+fn json_reply(value: serde_json::Value, credential: Option<(String, i64)>) -> Reply {
+    let mut builder = Response::builder().header(CONTENT_TYPE, "application/json");
+    if let Some((token, seconds)) = credential {
+        let cookie = Cookie::build((COOKIE, token))
+            .secure(true)
+            .http_only(true)
+            .path("/")
+            .same_site(SameSite::Strict)
+            .max_age(cookie::time::Duration::seconds(seconds))
+            .build();
+        builder = builder.header("set-cookie", cookie.to_string());
+    }
+    builder
+        .body(Full::new(Bytes::from(value.to_string())))
+        .unwrap()
+}
+
+fn browser(agent: &str) -> &'static str {
+    if agent.contains("iPhone") {
+        "iPhone"
+    } else if agent.contains("iPad") {
+        "iPad"
+    } else if agent.contains("Android") {
+        "Android browser"
+    } else if agent.contains("Windows") {
+        "Windows browser"
+    } else if agent.contains("Macintosh") {
+        "Mac browser"
+    } else {
+        "Browser"
+    }
+}
+
+fn single<'a>(headers: &'a hyper::HeaderMap, key: &str) -> Result<Option<&'a str>, StatusCode> {
+    let mut values = headers.get_all(key).iter();
+    let first = values
+        .next()
+        .map(|v| v.to_str())
+        .transpose()
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    if values.next().is_some() {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    Ok(first)
+}
+
+async fn route(
+    request: Request<Incoming>,
+    expected: &str,
+    pairing: Option<&Pairing>,
+) -> Result<Reply, StatusCode> {
+    let (parts, body) = request.into_parts();
+    let headers = &parts.headers;
+    if single(headers, "host")? != Some(expected) || parts.uri.authority().is_some() {
+        return Err(StatusCode::MISDIRECTED_REQUEST);
+    }
+    let path = parts.uri.path();
+    if let Some(endpoint) = path.strip_prefix(API) {
+        let pairing = pairing.ok_or(StatusCode::NOT_FOUND)?;
+        if parts.uri.query().is_some() || single(headers, "x-byteday")? != Some("1") {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        let origin = single(headers, "origin")?;
+        if (parts.method != Method::GET || origin.is_some()) && origin != Some(&pairing.origin) {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        if parts.method == Method::POST {
+            if single(headers, "content-type")? != Some("application/json") {
+                return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+            }
+            let data = Limited::new(body, 256)
+                .collect()
+                .await
+                .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?
+                .to_bytes();
+            #[derive(serde::Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Empty {}
+            if serde_json::from_slice::<Empty>(&data).is_err()
+                || !data.trim_ascii().starts_with(b"{")
+            {
+                return Err(StatusCode::BAD_REQUEST);
+            }
+        }
+        let cookies = single(headers, "cookie")?.unwrap_or_default();
+        let mut tokens = Cookie::split_parse(cookies)
+            .flatten()
+            .filter(|c| c.name() == COOKIE);
+        let credential = tokens.next();
+        if tokens.next().is_some() {
+            return Err(StatusCode::BAD_REQUEST);
+        }
+        let token = credential.as_ref().map(Cookie::value).unwrap_or_default();
+        let time = now();
+        let response = match (parts.method, endpoint) {
+            (Method::POST, "pair") => {
+                let label = browser(single(headers, "user-agent")?.unwrap_or_default());
+                let (secret, code) = pairing.request(token, label, time)?;
+                json_reply(json!({"code":code}), Some((secret, PENDING)))
+            }
+            (Method::GET, "pair") => {
+                let (code, approved) = pairing.poll(token, time)?;
+                json_reply(json!({"code":code,"approved":approved}), None)
+            }
+            (Method::POST, "exchange") => {
+                let next = pairing.exchange(token, time)?;
+                let (role, expires, csrf) = pairing.session(&next, time)?;
+                json_reply(
+                    json!({"role":role,"expires":expires,"csrf":csrf}),
+                    Some((next, LIFETIME)),
+                )
+            }
+            (Method::GET, "session") => {
+                let (role, expires, csrf) = pairing.session(token, time)?;
+                json_reply(json!({"role":role,"expires":expires,"csrf":csrf}), None)
+            }
+            (Method::POST, "sign-out") => {
+                pairing.sign_out(
+                    token,
+                    single(headers, "x-csrf-token")?.unwrap_or_default(),
+                    time,
+                )?;
+                json_reply(json!({}), Some((String::new(), 0)))
+            }
+            _ => return Err(StatusCode::NOT_FOUND),
+        };
+        return Ok(response);
+    }
+    if !matches!(parts.method, Method::GET | Method::HEAD) {
+        return Err(StatusCode::METHOD_NOT_ALLOWED);
+    }
+    let (mime, content) = match path {
+        "/" => ("text/html; charset=utf-8", PAGE),
+        STYLE_PATH => ("text/css; charset=utf-8", STYLE),
+        SCRIPT_PATH => ("text/javascript; charset=utf-8", SCRIPT),
+        _ => return Err(StatusCode::NOT_FOUND),
+    };
+    let bytes = if parts.method == Method::HEAD {
+        Bytes::new()
+    } else {
+        Bytes::from_static(content.as_bytes())
+    };
+    Ok(Response::builder()
+        .header(CONTENT_TYPE, mime)
+        .header(CONTENT_LENGTH, content.len())
+        .body(Full::new(bytes))
+        .unwrap())
+}
+
+async fn respond(
+    req: Request<Incoming>,
+    expected: &str,
+    pairing: Option<&Pairing>,
+) -> Result<Reply, Infallible> {
+    let mut response = route(req, expected, pairing)
+        .await
+        .unwrap_or_else(|status| {
+            let mut builder = Response::builder().status(status);
+            if status == StatusCode::METHOD_NOT_ALLOWED {
+                builder = builder.header(ALLOW, "GET, HEAD");
+            }
+            builder.body(Full::default()).unwrap()
+        });
+    let headers = response.headers_mut();
+    headers.insert("cache-control", "no-store".parse().unwrap());
+    headers.insert("x-content-type-options", "nosniff".parse().unwrap());
+    headers.insert("referrer-policy", "no-referrer".parse().unwrap());
+    headers.insert("content-security-policy","default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'".parse().unwrap());
+    Ok(response)
 }

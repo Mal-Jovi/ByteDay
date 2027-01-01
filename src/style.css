@@ -1550,6 +1550,38 @@ label .dropdown-trigger {
 .companion {
   margin-top: 14px;
 }
+.companion-origin {
+  flex-basis: 100%;
+  margin: 0 0 8px;
+}
+.companion-origin small {
+  display: block;
+  margin-top: 6px;
+}
+.companion-address {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 20px;
+  align-items: center;
+  margin-top: 20px;
+}
+.companion-address label {
+  margin-top: 0;
+}
+.companion-browser {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  border-top: 1px solid var(--edge);
+  padding: 16px 0;
+}
+.companion-browser :is(p, label, .actions) {
+  margin: 0;
+}
+.comparison-code {
+  font: 600 28px ui-monospace, monospace;
+  letter-spacing: 0.16em;
+}
 .companion .inline {
   display: flex;
   align-items: center;

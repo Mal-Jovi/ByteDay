@@ -3,29 +3,54 @@ import { useEffect, useRef, useState } from "react";
 import notices from "./assets/companion-licenses.txt?raw";
 import { Desktop } from "./icons";
 
-type Status = { listening: boolean; port: number; error: string | null };
+import { CompanionAccess, type Access, type Decision } from "./CompanionAccess";
+
+type Status = {
+  access?: Access | null;
+  listening: boolean;
+  port: number;
+  error: string | null;
+};
 
 export function WebCompanion() {
   const [status, setStatus] = useState<Status>();
   const [pending, setPending] = useState("");
   const [port, setPort] = useState("");
+  const [origin, setOrigin] = useState("");
   const [error, setError] = useState("");
   const request = useRef(0);
   const listening = status?.listening;
 
-  async function run(action: "status" | "start" | "stop") {
+  async function run(
+    action: "status" | "start" | "stop" | "decide",
+    decision?: Decision,
+  ) {
     const id = ++request.current;
     if (action !== "status") {
-      setPending(action === "start" ? "Starting…" : "Stopping…");
+      setPending(
+        action === "start"
+          ? "Starting…"
+          : action === "stop"
+            ? "Stopping…"
+            : "Updating…",
+      );
     }
     try {
       const result = await invoke<Status>(
         "companion_" + action,
-        action === "start" ? { port: Number(port) } : undefined,
+        action === "start"
+          ? {
+              port: Number(port),
+              ...(origin.trim() ? { origin: origin.trim() } : {}),
+            }
+          : decision
+            ? { decision }
+            : undefined,
       );
       if (id !== request.current) return;
       setStatus(result);
       setPort(String(result.port));
+      if (result.access) setOrigin(result.access.origin);
       setError("");
     } catch (e) {
       if (id === request.current) setError(String(e));
@@ -71,10 +96,22 @@ export function WebCompanion() {
         </div>
       </div>
       <p>
-        Preview the welcome page on this computer only. Your planner stays
-        private. The preview stops when you quit ByteDay, switch workspaces or
-        restore history.
+        Test browser pairing without sharing planner data. Quitting ByteDay,
+        switching workspaces or restoring history stops the host.
       </p>
+      <details>
+        <summary>Set up private access with Tailscale Serve</summary>
+        <p>
+          Use a dedicated Tailscale hostname for ByteDay. Check for existing
+          services before starting Serve. Use this foreground command on your
+          computer with the port shown below.
+        </p>
+        <code>tailscale serve http://127.0.0.1:{port}</code>
+        <p>
+          Enter the HTTPS address printed by Serve. Stop Serve with Control+C
+          when you finish. ByteDay doesn’t change your network settings.
+        </p>
+      </details>
       {failure && (
         <p className="accent" role="alert">
           {failure}
@@ -88,7 +125,24 @@ export function WebCompanion() {
             if (!pending) void run(listening ? "stop" : "start");
           }}
         >
-          {listening ? (
+          {!listening && (
+            <label className="companion-origin">
+              Private HTTPS address (optional)
+              <input
+                type="url"
+                placeholder="https://computer.example.ts.net"
+                autoComplete="off"
+                spellCheck={false}
+                value={origin}
+                onChange={(e) => setOrigin(e.target.value)}
+                disabled={!!pending}
+              />
+              <small>Leave blank for a local preview without pairing.</small>
+            </label>
+          )}
+          {listening && status.access ? (
+            <span>Local port {status.port}</span>
+          ) : listening ? (
             <label className="inline">
               Local address
               <input
@@ -116,7 +170,13 @@ export function WebCompanion() {
             className={listening ? "outline" : "primary"}
             disabled={!!pending}
           >
-            {listening ? "Stop preview" : "Start preview"}
+            {listening
+              ? status.access
+                ? "Stop host"
+                : "Stop preview"
+              : origin.trim()
+                ? "Start pairing"
+                : "Start preview"}
           </button>
         </form>
       ) : (
@@ -125,6 +185,13 @@ export function WebCompanion() {
             Retry
           </button>
         )
+      )}
+      {status?.access && (
+        <CompanionAccess
+          access={status.access}
+          busy={!!pending}
+          decide={(decision) => void run("decide", decision)}
+        />
       )}
       <details className="license">
         <summary>Web Companion licenses</summary>

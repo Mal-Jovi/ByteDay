@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>ByteDay Web Companion</title>
     <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/pair.js"></script>
   </head>
   <body>
     <main>
@@ -46,11 +47,12 @@
         />
       </svg>
       <h1>Web Companion</h1>
-      <p>
-        This preview is running on your computer. Your planner and journal stay
-        in the desktop app.
-      </p>
-      <footer>To stop the preview, open Settings in ByteDay.</footer>
+      <section aria-live="polite" aria-atomic="true">
+        <p id="message">Checking this browser…</p>
+        <strong id="code" hidden></strong>
+      </section>
+      <button id="action" hidden></button>
+      <footer>Planner data stays in the desktop app during this preview.</footer>
     </main>
   </body>
 </html>

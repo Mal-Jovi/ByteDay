@@ -7,7 +7,7 @@ fn main() {
     tauri_build::build()
 }
 
-// The preview has exactly one external dependency. Never enumerate or embed
+// Only embed the two explicit Vite dependencies. Never enumerate or embed
 // adjacent files (in particular the desktop dist, source maps or a dev server).
 fn companion_assets() {
     println!("cargo:rustc-check-cfg=cfg(companion_bundle)");
@@ -17,18 +17,20 @@ fn companion_assets() {
         return; // Clean cargo tests use the source fixture instead.
     }
     let html = fs::read_to_string(root.join("index.html")).unwrap();
-    let css = html
-        .split_once("href=\"/assets/")
-        .and_then(|(_, rest)| rest.split_once('"'))
-        .map(|(file, _)| file)
-        .filter(|file| {
-            file.starts_with("index-")
-                && file.ends_with(".css")
-                && file
-                    .bytes()
-                    .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
-        })
-        .expect("Rebuild the companion with npm run build:companion");
-    println!("cargo:rustc-env=COMPANION_CSS={css}");
+    for (attr, ext, key) in [("href", ".css", "CSS"), ("src", ".js", "JS")] {
+        let asset = html
+            .split_once(&format!("{attr}=\"/assets/"))
+            .and_then(|(_, rest)| rest.split_once('"'))
+            .map(|(file, _)| file)
+            .filter(|file| {
+                file.starts_with("index-")
+                    && file.ends_with(ext)
+                    && file
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+            })
+            .expect("Rebuild the companion with npm run build:companion");
+        println!("cargo:rustc-env=COMPANION_{key}={asset}");
+    }
     println!("cargo:rustc-cfg=companion_bundle");
 }
