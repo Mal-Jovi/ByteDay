@@ -1171,6 +1171,217 @@ mod edits {
         assert_eq!(photos::list(&fresh, journal).unwrap().len(), 2);
         host.stop(true).await;
     }
+    #[tokio::test]
+    async fn recovery_checks_session_drafts_current_heads_and_desktop_consent() {
+        use crate::{
+            sync::reconcile,
+            tests::{change, setup},
+        };
+        let (dir, mut desktop, mut peer, _, id) = setup();
+        let host = Host::default();
+        let (p, pair) = start(&host, dir.path().join("devices/a")).await;
+        let phone = approve(&pair, pairing::Role::Full);
+        let other = approve(&pair, pairing::Role::Full);
+        let viewer = approve(&pair, pairing::Role::View);
+        let path = "recovery";
+        let list = json!({"action":"list"});
+        let detail = json!({"action":"detail","id":id});
+        let request = json!({"action":"request","operation":"backup"});
+        for q in [
+            &list,
+            &detail,
+            &request,
+            &json!({"action":"sync"}),
+            &json!({"action":"status"}),
+            &json!({"action":"cancel"}),
+            &json!({"action":"forget","id":id}),
+            &json!({"action":"remember","id":id}),
+        ] {
+            post(p, &viewer, path, q, 403).await;
+        }
+        post(
+            p,
+            &phone,
+            path,
+            &json!({"action":"request","operation":"backup","path":"/tmp/test"}),
+            400,
+        )
+        .await;
+        let ticket = post(p, &phone, path, &request, 200).await;
+        assert_eq!(ticket["state"], "pending");
+        let status = json!({"action":"status"});
+        assert!(post(p, &other, path, &status, 200).await.is_null());
+        let overview = json!(pair.overview());
+        let browser = overview["browsers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["request"] == ticket)
+            .unwrap();
+        let deny = || Decision::Respond {
+            id: serde_json::from_value(browser["id"].clone()).unwrap(),
+            ticket: serde_json::from_value(ticket["ticket"].clone()).unwrap(),
+            state: pairing::State::Dismissed,
+        };
+        pair.decide(deny()).unwrap();
+        assert!(pair.decide(deny()).is_err());
+        assert_eq!(
+            post(p, &phone, path, &status, 200).await["state"],
+            "dismissed"
+        );
+        post(p, &phone, path, &request, 200).await;
+        post(p, &phone, path, &json!({"action":"cancel"}), 200).await;
+        change(&mut desktop, id, "title", "Home", false);
+        change(&mut peer, id, "title", "Travel", false);
+        reconcile(&mut peer).unwrap();
+        reconcile(&mut desktop).unwrap();
+        let versions = post(p, &phone, path, &detail, 200).await;
+        assert_eq!(versions["versions"].as_array().unwrap().len(), 2);
+        assert!(!versions.to_string().contains("device"));
+        let revision = &versions["revision"];
+        let draft = json!({"action":"remember","id":id,"draft":{"expected":revision,"fields":{"title":"Mine"}}});
+        post(p, &phone, path, &draft, 200).await;
+        assert!(post(p, &other, path, &detail, 200).await["draft"].is_null());
+        let resolve = |expected: &Value| json!({"operation":Uuid::new_v4(),"change":{"type":"resolve","id":id,"expected":expected,"fields":{"title":"Combined"},"deleted":false}});
+        change(&mut peer, id, "title", "Updated", false);
+        reconcile(&mut peer).unwrap();
+        reconcile(&mut desktop).unwrap();
+        post(p, &phone, "mutate", &resolve(revision), 409).await;
+        let newer = post(p, &phone, path, &detail, 200).await;
+        assert_eq!(newer["draft"], draft["draft"]);
+        let merge = resolve(&newer["revision"]);
+        post(p, &other, "mutate", &merge, 200).await;
+        post(p, &other, "mutate", &merge, 200).await;
+        post(p, &phone, "mutate", &resolve(&newer["revision"]), 409).await;
+        let resolved = post(p, &phone, path, &detail, 200).await;
+        assert_eq!(resolved["fields"]["title"], "Combined");
+        assert_eq!(resolved["draft"], draft["draft"]);
+        post(p, &phone, path, &json!({"action":"forget","id":id}), 200).await;
+        change(&mut desktop, id, "title", "Archived", true);
+        let deleted = post(p, &phone, path, &list, 200).await;
+        let restore = json!({"operation":Uuid::new_v4(),"change":{"type":"recover","id":id,"expected":deleted[0]["revision"]}});
+        post(p, &viewer, "mutate", &restore, 403).await;
+        post(p, &phone, "mutate", &restore, 200).await;
+        assert_eq!(post(p, &phone, path, &list, 200).await, json!([]));
+        host.stop(true).await;
+    }
+    #[tokio::test]
+    async fn recovery_all_kinds_preserves_fixed_identities_and_retries() {
+        use crate::model::{view, Fields};
+        let (_dir, path) = planner();
+        let mut db = db::open(&path).unwrap();
+        let host = Host::default();
+        let (p, pair) = start(&host, path).await;
+        let phone = approve(&pair, pairing::Role::Full);
+        post(p, &phone, "recovery", &json!({"action":"sync"}), 422).await;
+        let goal = Uuid::new_v4();
+        let routine = Uuid::new_v4();
+        let date = "2025-03-31";
+        let fixed = |key: String| Uuid::new_v5(&Uuid::NAMESPACE_URL, key.as_bytes());
+        let entry = |kind: &str, id, fields: &[(&str, &str)]| Edit {
+            id,
+            kind: kind.into(),
+            fields: fields
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect::<Fields>(),
+            heads: vec![],
+            deleted: true,
+            resolve: false,
+        };
+        let rows = [
+            entry("goal", goal, &[("title", "Everest")]),
+            entry(
+                "routine",
+                routine,
+                &[("title", "Training"), ("start", date)],
+            ),
+            entry(
+                "area",
+                fixed(format!("area/{goal}/0")),
+                &[("goal", &goal.to_string()), ("slot", "0")],
+            ),
+            entry(
+                "step",
+                fixed(format!("step/{goal}/0-1")),
+                &[("goal", &goal.to_string()), ("slot", "0-1")],
+            ),
+            entry(
+                "check",
+                fixed(format!("check/{routine}{date}")),
+                &[
+                    ("routine", &routine.to_string()),
+                    ("date", date),
+                    ("done", "yes"),
+                ],
+            ),
+            entry(
+                "journal",
+                fixed(format!("journal/{date}")),
+                &[("date", date), ("wins", "Walked")],
+            ),
+            entry("task", Uuid::new_v4(), &[("title", "Book train")]),
+            entry("milestone", Uuid::new_v4(), &[("title", "Arrive")]),
+        ];
+        let mut restore = Vec::new();
+        for edit in rows {
+            let id = edit.id;
+            let head = db::edit(&mut db, edit).unwrap();
+            restore.push(json!({"operation":Uuid::new_v4(),"change":{"type":"recover","id":id,"expected":reader::revision(&[head])}}));
+        }
+        let list = json!({"action":"list"});
+        assert_eq!(
+            post(p, &phone, "recovery", &list, 200)
+                .await
+                .as_array()
+                .unwrap()
+                .len(),
+            8
+        );
+        for i in [2, 3, 4] {
+            assert_eq!(
+                post(p, &phone, "mutate", &restore[i], 409).await["error"],
+                "dependency"
+            );
+        }
+        for request in restore {
+            let result = post(p, &phone, "mutate", &request, 200).await;
+            assert_eq!(post(p, &phone, "mutate", &request, 200).await, result);
+            let id = serde_json::from_value(result["id"].clone()).unwrap();
+            let history = db::events(&db, Some(id)).unwrap();
+            assert_eq!(history.len(), 2);
+            assert!(!view(history.iter().collect()).0.unwrap().deleted);
+        }
+        assert_eq!(post(p, &phone, "recovery", &list, 200).await, json!([]));
+        host.stop(true).await;
+    }
+    #[tokio::test]
+    async fn phone_sync_uses_worker_and_hides_offline_folder() {
+        let (dir, _desktop, _peer, folder, _) = crate::tests::setup();
+        let path = dir.path().join("devices/a");
+        std::fs::rename(&folder, dir.path().join("offline")).unwrap();
+        let app = App::start(path.clone(), || {}).unwrap();
+        let (p, pair) = start(&app.host, path).await;
+        let phone = approve(&pair, pairing::Role::Full);
+        assert_eq!(
+            post(p, &phone, "recovery", &json!({"action":"sync"}), 200).await,
+            json!({"queued":true})
+        );
+        let mut offline = false;
+        for _ in 0..100 {
+            let data = payload(&api(p, "GET", "planner", &phone.0, "", "").await);
+            assert!(!data.to_string().contains(dir.path().to_str().unwrap()));
+            assert!(data["sync"].get("error").is_none());
+            if data["sync"]["phase"] == "offline" {
+                offline = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert!(offline);
+        let _transition = app.host.before_workspace_change().await;
+        assert!(json!(pair.overview())["browsers"] == json!([]));
+    }
 }
 
 // This harness lives only in the unit-test binary. Approval requires the
@@ -1188,6 +1399,35 @@ async fn isolated_browser_host() {
             .unwrap()
     );
     let (_dir, path) = planner();
+
+    {
+        use crate::model::{Edit, Fields};
+        let mut c = db::open(&path).unwrap();
+        for browser in ["chrome", "webkit"] {
+            let id = uuid::Uuid::new_v4();
+            for suffix in ["one", "two"] {
+                db::edit(
+                    &mut c,
+                    Edit {
+                        id,
+                        kind: "task".into(),
+                        heads: vec![],
+                        fields: Fields::from([("title".into(), format!("{browser} {suffix}"))]),
+                        deleted: false,
+                        resolve: false,
+                    },
+                )
+                .unwrap();
+            }
+            crate::tests::change(
+                &mut c,
+                uuid::Uuid::new_v4(),
+                "title",
+                &format!("Archived {browser}"),
+                true,
+            );
+        }
+    }
     let host = Host::default();
     let p = port();
     assert!(host.start(path, p, Some(origin)).await.unwrap().listening);

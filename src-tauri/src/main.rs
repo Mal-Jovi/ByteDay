@@ -45,9 +45,13 @@ impl App {
             let notify = Arc::downgrade(&notify);
             companion::Host::new(
                 worker.status.clone(),
-                Arc::new(move || {
+                Arc::new(move |sync_now| {
                     if let (Some(worker), Some(emit)) = (edits.upgrade(), notify.upgrade()) {
-                        worker.changed();
+                        if sync_now {
+                            worker.request()
+                        } else {
+                            worker.changed()
+                        }
                         emit();
                     }
                 }),

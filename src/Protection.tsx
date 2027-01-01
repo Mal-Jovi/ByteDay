@@ -16,7 +16,7 @@ export function Protection({
   close,
 }: {
   mode: ProtectionMode;
-  close: () => void;
+  close: (completed?: boolean) => void;
 }) {
   const { action, error, report, data } = useApp();
   const dialog = useModal();
@@ -65,7 +65,7 @@ export function Protection({
       : mode;
     const completed = await action(operation, encrypted ? supplied : undefined);
     setBusy(false);
-    if (completed) close();
+    if (completed) close(true);
   }
 
   return (

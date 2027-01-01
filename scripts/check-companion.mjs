@@ -214,6 +214,57 @@ try {
       ).toBeChecked();
       console.log(engine, "Progress → Stats → Progress passed");
       await button("Full planner").click();
+      await page
+        .getByRole("combobox", { name: "Appearance" })
+        .selectOption("dark");
+      await page
+        .getByRole("combobox", { name: "Palette" })
+        .selectOption("arctic");
+      await page.getByText("Request a desktop action", { exact: true }).click();
+      await button("SQLite backup").click();
+      await expect(page.getByText("SQLite backup · pending")).toBeVisible();
+      await button("Cancel request").click();
+      await expect(button("Cancel request")).toHaveCount(0);
+      await page.reload();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-palette",
+        "arctic",
+      );
+      await button("Full planner").click();
+      const conflict = page.getByRole("button", {
+        name: new RegExp("^task · " + engine + " "),
+      });
+      await conflict.click();
+      const title = page.locator(".recovery textarea").first();
+      await title.fill("Merged " + engine);
+      await expect(page.getByText("Merge draft held on desktop")).toBeVisible();
+      await page.reload();
+      await button("Full planner").click();
+      await conflict.click();
+      await expect(title).toHaveValue("Merged " + engine);
+      page.once("dialog", (d) => d.accept());
+      await button("Save merged version").click();
+      await expect(
+        page.getByText("Saved on desktop", { exact: true }),
+      ).toBeVisible();
+      await page
+        .locator("summary")
+        .filter({ hasText: "Deleted records" })
+        .click();
+      page.once("dialog", (d) => d.accept());
+      await button("Restore goal · Archived " + engine).click();
+      await button("Daily Plan").click();
+      await expect(button("Merged " + engine)).toBeVisible();
+      await button("Goals").click();
+      await expect(
+        page.getByText("Archived " + engine, { exact: true }).first(),
+      ).toBeVisible();
+      await button("Full planner").click();
+      console.log(
+        engine,
+        "private appearance, host cancellation, saved merge and restoration passed",
+      );
       await button("Sign out").click();
       await expect(page.getByText(/signed out/)).toBeVisible();
       console.log(

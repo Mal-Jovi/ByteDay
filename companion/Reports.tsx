@@ -17,7 +17,7 @@ type Props = {
   selected: string[];
   onSelect: (ids: string[]) => void;
   openStats: (id: string) => void;
-  review: () => void;
+  review: (row?: Row) => void;
   disabled: boolean;
   tick: (row: Row, date: string, log?: Row) => void;
   add: ReactNode;
@@ -44,11 +44,21 @@ export function Reports({
     [rows, today, weeks, back],
   );
   const issues = rows.filter((r) => r.conflicts.length);
+  const reportIssues = () =>
+    review(issues.find((r) => r.kind === "routine" || r.kind === "check"));
   if (page === "Stats")
     return (
       <StatsReport
         touch
-        {...{ rows, today, issues, selected, onSelect, add, review }}
+        {...{
+          rows,
+          today,
+          issues,
+          selected,
+          onSelect,
+          add,
+          review: reportIssues,
+        }}
         heading={<h2>Year to date</h2>}
       />
     );
@@ -111,7 +121,9 @@ export function Reports({
           toggle={toggle}
           disabled={disabled}
           stats={openStats}
-          review={review}
+          review={(r, d) =>
+            review(r.conflicts.length ? r : lookup.get(r.id + d))
+          }
         />
       ) : (
         <div className="week-scroll">
@@ -123,7 +135,7 @@ export function Reports({
       )}
       {!logs.length && add}
       {!!issues.length && (
-        <button className="line" onClick={review}>
+        <button className="line" onClick={reportIssues}>
           Review conflicts excluded from this report
         </button>
       )}
@@ -185,7 +197,11 @@ export function Reports({
                       : hits + " / " + possible + " this period"}
                   </small>
                   {conflict && (
-                    <button onClick={review}>Review conflict</button>
+                    <button
+                      onClick={() => review(r.conflicts.length ? r : log)}
+                    >
+                      Review conflict
+                    </button>
                   )}
                 </div>
                 <CaretRight />

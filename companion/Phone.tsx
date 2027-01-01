@@ -21,6 +21,31 @@ import {
   byTargetDate,
 } from "../src/agenda";
 import { eligible } from "../src/history";
+import { Recovery } from "./Recovery";
+import { appearances, type Appearance } from "../src/useTheme";
+import { labels } from "../src/syncStatus";
+import notices from "../src/assets/companion-licenses.txt?raw";
+import { version } from "../package.json";
+function usePreference<T extends string>(key: string, options: readonly T[]) {
+  const [value, set] = useState<T>(() => {
+    try {
+      return options.find((o) => o === localStorage.getItem(key)) ?? options[0];
+    } catch {
+      return options[0];
+    }
+  });
+  return [
+    value,
+    (v: T) => {
+      set(v);
+      try {
+        localStorage.setItem(key, v);
+      } catch {
+        /* Private browsing may disable storage. */
+      }
+    },
+  ] as const;
+}
 import { Reports } from "./Reports";
 import { GridShortcut } from "../src/GridShortcut";
 import { Landscape } from "../src/Landscape";
@@ -55,6 +80,7 @@ const extra = { Progress: ChartBar, Stats: ChartLine, Settings: GearSix };
 type Screen = keyof typeof tabs | keyof typeof extra | "Goal Grid";
 type Location = {
   page: Screen;
+  issue?: string;
   goal?: string;
 
   date?: string;
@@ -99,7 +125,7 @@ function useNavigation() {
   }, [place]);
   function go(page: Screen, options: Partial<Location> = {}) {
     stack.current[position.current].scroll = scrollY;
-    const next = { ...place, page, scroll: 0, ...options };
+    const next = { ...place, page, issue: undefined, scroll: 0, ...options };
     stack.current.splice(++position.current, Infinity, next);
     history.pushState(position.current, "");
     set(next);
@@ -220,18 +246,38 @@ export function Phone({
   }
   const { place, go } = useNavigation();
   const { page } = place;
-  const [palette, choose] = useState<Palette>("evergreen");
+  const [palette, choose] = usePreference(
+    "byteday:palette",
+    Object.keys(palettes) as Palette[],
+  );
+  const [appearance, setAppearance] = usePreference(
+    "byteday:theme",
+    appearances,
+  );
+  const resolve = (id?: string) => go("Settings", { issue: id });
+  function conflict(id?: string) {
+    return full ? (
+      <button onClick={() => resolve(id)}>Review conflict</button>
+    ) : (
+      <small>Review on desktop</small>
+    );
+  }
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.palette = palette;
     const system = matchMedia("(prefers-color-scheme: dark)");
     function apply() {
-      root.dataset.theme = system.matches ? "dark" : "light";
+      root.dataset.theme =
+        appearance === "system"
+          ? system.matches
+            ? "dark"
+            : "light"
+          : appearance;
     }
     apply();
     system.addEventListener("change", apply);
     return () => system.removeEventListener("change", apply);
-  }, [palette]);
+  }, [palette, appearance]);
   const { day, rows, sync } = planner;
   const byKind = new Map<Kind, Row[]>();
   for (const row of rows) {
@@ -309,7 +355,7 @@ export function Phone({
                 ) : (
                   <span>{r.fields.title}</span>
                 )}
-                {review ? <small>Review on desktop</small> : null}
+                {review ? conflict(r.conflicts.length ? r.id : log?.id) : null}
                 {parent && <small>{parent.fields.title}</small>}
                 {r.fields.notes && <small>{r.fields.notes}</small>}
               </div>
@@ -349,7 +395,7 @@ export function Phone({
                     <strong>{g.fields.title}</strong>
                     <small>
                       {g.conflicts.length
-                        ? "Review on desktop · "
+                        ? "Needs review · "
                         : done(g)
                           ? "Completed · "
                           : ""}
@@ -365,9 +411,10 @@ export function Phone({
                   <CaretRight />
                 </button>
               )}
+              {page !== "Goals" && !!g.conflicts.length && conflict(g.id)}
               {page === "Goals" && (
                 <>
-                  {g.conflicts.length > 0 && <small>Review on desktop</small>}
+                  {g.conflicts.length > 0 && conflict(g.id)}
                   {g.fields.date && (
                     <small>Target · {format(g.fields.date)}</small>
                   )}
@@ -402,6 +449,7 @@ export function Phone({
         <GoalGrid
           key={g.id}
           goal={g}
+          resolve={resolve}
           goals={of("goal")}
           areas={of("area")}
           steps={of("step")}
@@ -550,6 +598,7 @@ export function Phone({
           (goal ? grid(goal) : <p>This goal is no longer available.</p>)}
         {(page === "Today" || page === "Journal") && (
           <Reflection
+            resolve={resolve}
             api={full ? api : undefined}
             disabled={disabled}
             visibility={visibility}
@@ -587,7 +636,7 @@ export function Phone({
               chooseRoutines([id]);
               go("Stats");
             }}
-            review={() => go("Settings")}
+            review={(row) => resolve(row?.id)}
             disabled={disabled}
             tick={tick}
             add={full ? add("routine") : null}
@@ -596,6 +645,19 @@ export function Phone({
         )}
         {page === "Settings" && (
           <>
+            <label>
+              Appearance
+              <select
+                value={appearance}
+                onChange={(e) => setAppearance(e.target.value as Appearance)}
+              >
+                {appearances.map((a) => (
+                  <option key={a} value={a}>
+                    {a[0].toUpperCase() + a.slice(1)}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label>
               Palette
               <select
@@ -611,12 +673,47 @@ export function Phone({
             </label>
             <h2>Desktop sync</h2>
             <p>
-              {sync.phase === "local"
-                ? "Local planner"
-                : sync.phase + " · " + sync.pending + " pending"}
+              {labels[sync.phase]}
+              {sync.pending > 0 ? " · " + sync.pending + " pending" : ""}
               {sync.compact ? " · Compact sync " + sync.compact : ""}
             </p>
+            {full ? (
+              <Recovery
+                key={place.issue ?? "list"}
+                issue={place.issue}
+                {...{ planner, disabled, api, drafts }}
+                refresh={retry}
+              />
+            ) : (
+              <p>
+                {rows.filter((r) => r.conflicts.length).length} visible
+                conflicts · Review on desktop
+              </p>
+            )}
             <h2>Browser access</h2>
+            <p>
+              ByteDay {version} ·{" "}
+              {planner.platform === "macos"
+                ? "Mac"
+                : planner.platform === "windows"
+                  ? "Windows"
+                  : "Desktop"}{" "}
+              · {offline ? "Disconnected" : "Connected"}
+              {planner.refreshed
+                ? " · Refreshed " +
+                  new Date(planner.refreshed).toLocaleTimeString()
+                : ""}
+            </p>
+            <button onClick={() => void retry()}>Refresh now</button>
+            <p>
+              Use desktop Settings to change access, check for updates or adjust
+              desktop appearance
+              {planner.platform === "macos" ? " and the Dock icon" : ""}.
+            </p>
+            <details>
+              <summary>Licenses</summary>
+              <pre>{notices}</pre>
+            </details>
             <p>
               {session.role === "full" ? "Full planner" : "View only"} access
               expires {new Date(session.expires * 1000).toLocaleString()} or

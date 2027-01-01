@@ -13,6 +13,7 @@ import {
 } from "../src/gridLayout";
 
 type Props = {
+  resolve: (id: string) => void;
   goal: Row;
   goals: Row[];
   areas: Row[];
@@ -26,6 +27,7 @@ type Props = {
   tick: (row: Row) => void;
 };
 export function GoalGrid({
+  resolve,
   goal,
   goals,
   areas: blocks,
@@ -71,6 +73,18 @@ export function GoalGrid({
         : actions[areas.indexOf(actionSlot)];
   const next = actions.find((r) => !r.heads.length && !r.conflicts.length);
   const planned = actions.filter((r) => r.heads.length && !r.conflicts.length);
+  function link(row: Row) {
+    const target = goal.conflicts.length
+      ? goal
+      : row.conflicts.length
+        ? row
+        : areaRows[Number(row.fields.slot[0])];
+    return full ? (
+      <button onClick={() => resolve(target.id)}>Review conflict</button>
+    ) : (
+      <small>Review on desktop</small>
+    );
+  }
   const review = (row: Row) =>
     !!(
       row.conflicts.length ||
@@ -119,7 +133,7 @@ export function GoalGrid({
       )}
       {goal.fields.notes && <p>{goal.fields.notes}</p>}
       {review(goal) ? (
-        <strong>Review this goal on desktop</strong>
+        link(goal)
       ) : (
         <small>
           {done(goal) ? "Completed" : "Open goal"}
@@ -177,8 +191,8 @@ export function GoalGrid({
               {current.fields.title ||
                 (current.kind === "area" ? "Unnamed area" : "Empty action")}
               {current.fields.date && " · " + format(current.fields.date)}
-              {review(current) && " · Review conflict on desktop"}
             </small>
+            {review(current) && link(current)}
             {full &&
               current.kind === "step" &&
               current.heads.length > 0 &&
@@ -229,33 +243,31 @@ export function GoalGrid({
           <small>
             {planned.filter(done).length} of {planned.length} actions complete
           </small>
-          {review(block) ? (
-            <small>Review conflict on desktop</small>
-          ) : (
-            full && (
-              <div className="goal-tools">
-                <button disabled={disabled} onClick={() => open(block)}>
-                  {block.fields.title
-                    ? "Edit area"
-                    : blocks.some((r) => r.fields.goal === goal.id)
-                      ? "Name area"
-                      : "Name your first area"}
-                </button>
-                <button
-                  disabled={disabled || !next}
-                  onClick={() => {
-                    if (next) {
-                      setActive(position(area, areas[actions.indexOf(next)]));
-                      open(next);
-                    }
-                  }}
-                >
-                  <Plus />
-                  Add action
-                </button>
-              </div>
-            )
-          )}
+          {review(block)
+            ? link(block)
+            : full && (
+                <div className="goal-tools">
+                  <button disabled={disabled} onClick={() => open(block)}>
+                    {block.fields.title
+                      ? "Edit area"
+                      : blocks.some((r) => r.fields.goal === goal.id)
+                        ? "Name area"
+                        : "Name your first area"}
+                  </button>
+                  <button
+                    disabled={disabled || !next}
+                    onClick={() => {
+                      if (next) {
+                        setActive(position(area, areas[actions.indexOf(next)]));
+                        open(next);
+                      }
+                    }}
+                  >
+                    <Plus />
+                    Add action
+                  </button>
+                </div>
+              )}
           {!next && <small>All eight action slots are in use.</small>}
           {actions.map((r, i) => {
             const empty = !r.heads.length;
@@ -297,7 +309,7 @@ export function GoalGrid({
                   ) : (
                     name
                   )}
-                  {review(r) && <small>Review on desktop</small>}
+                  {review(r) && link(r)}
                   {r.fields.notes && <small>{r.fields.notes}</small>}
                 </div>
                 {r.fields.date && <small>{format(r.fields.date)}</small>}
