@@ -364,8 +364,9 @@ test("full planner serializes edits, checks uncertain saves and recovers session
   await page.goBack();
   await expect(dialog).toHaveCount(0);
   await button("New task").click();
-  await dialog.getByLabel("Notes").fill("Unacknowledged");
   reachable = false;
+  await dialog.getByLabel("Notes").fill("Unacknowledged");
+  await expect(dialog.getByRole("alert")).toContainText("desktop connection");
   await page.evaluate(() => {
     window.dispatchEvent(new Event("pagehide"));
     window.dispatchEvent(new Event("pageshow"));

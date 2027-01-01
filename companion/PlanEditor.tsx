@@ -142,6 +142,8 @@ export function PlanEditor({
     clear();
     message("Unsaved");
     if (
+      // A missed draft can resume on fresh input. An uncertain write still needs a receipt.
+      (error?.reason === "unavailable" && !pending.current && available()) ||
       error?.reason === "title" ||
       error?.reason === "goal" ||
       error?.reason === "invalid" ||
