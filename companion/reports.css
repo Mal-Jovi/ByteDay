@@ -1,0 +1,229 @@
+#phone .report,
+#phone .stats {
+  font-variant-numeric: tabular-nums;
+}
+#phone .week-scroll {
+  overflow: auto;
+  margin: 1rem 0;
+  scroll-padding-left: 7.5rem;
+}
+#phone .week-scroll table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.88rem;
+}
+#phone .week-scroll :is(th, td) {
+  min-width: 3.6rem;
+  padding: 0.5rem 0.25rem;
+  text-align: center;
+  border-bottom: 1px solid var(--edge);
+}
+#phone .week-scroll th:first-child {
+  position: sticky;
+  left: 0;
+  min-width: 7rem;
+  max-width: 7rem;
+  z-index: 1;
+  background: var(--paper);
+  text-align: left;
+  border-right: 1px solid var(--edge);
+  padding-right: 0.45rem;
+}
+#phone .week-scroll button {
+  justify-content: center;
+  margin: auto;
+}
+#phone .week-scroll .check-hit .box {
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+}
+#phone .week-scroll .filled {
+  color: var(--paper);
+  background: var(--accent);
+}
+#phone .week-scroll .meter {
+  min-width: 7rem;
+}
+#phone .week-scroll progress {
+  width: 100%;
+}
+#phone .summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+#phone .summary > div {
+  border-top: 1px solid var(--edge);
+  padding: 0.6rem 0;
+}
+#phone .summary dt {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+#phone .summary dd {
+  margin: 0;
+  font: 550 1.55rem var(--serif);
+}
+#phone .stats-summary dd span {
+  display: block;
+  font-size: 0.87rem;
+  white-space: normal;
+}
+#phone .routine-trend .line {
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+#phone .routine-trend .trend-heading {
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+#phone .trend-heading h2 {
+  margin: 0;
+}
+#phone .routine-picker .dropdown-trigger {
+  width: auto;
+  padding: 0;
+  color: var(--accent);
+  font-weight: 600;
+}
+#phone .routine-picker .dropdown-menu {
+  z-index: 3;
+  left: auto;
+  right: 0;
+  border: 1px solid var(--edge);
+  border-radius: 0.6rem;
+  padding: 0.4rem;
+  background: var(--paper);
+  width: 100%;
+}
+#phone .dropdown-option {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+#phone .dropdown-option input {
+  min-width: 20px;
+  min-height: 20px;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--accent);
+}
+#phone .appearances {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+}
+#phone .appearances label {
+  position: relative;
+}
+#phone .appearances input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+}
+#phone .appearances span,
+#phone .trend-years button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.5rem;
+  border-radius: 0.5rem;
+  font-weight: 600;
+}
+#phone .appearances input:checked + span,
+#phone .trend-years button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--wash);
+}
+#phone .appearances input:focus-visible + span {
+  outline: 2px solid var(--accent);
+}
+#phone .trend-page {
+  position: static;
+  margin-bottom: 0.35rem;
+}
+#phone .trend-page button {
+  justify-content: center;
+}
+#phone .trend-reading strong {
+  padding: 0;
+}
+#phone .trend-reading[data-multi="true"] span {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+#phone .plot-scroll {
+  overflow-x: auto;
+  padding: 0 0.55rem 3.5rem 0;
+}
+#phone .routine-plot {
+  grid-auto-flow: column;
+  min-width: 22rem;
+}
+#phone .routine-plot[data-range="Month"] {
+  min-width: 54rem;
+}
+#phone .routine-plot[data-range="Week"] {
+  min-width: 19.5rem;
+}
+#phone .plot-column {
+  display: flex;
+}
+#phone .plot-column input {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  height: auto;
+  max-width: none;
+  border: none;
+}
+#phone .plot-column small {
+  font-size: 0.72rem;
+}
+#phone .routine-trend {
+  padding-bottom: 0;
+}
+#phone .stats-scroll {
+  font-size: 0.88rem;
+}
+#phone .stats-changes {
+  border-collapse: collapse;
+}
+#phone .stats-changes :is(td, th) {
+  overflow-wrap: anywhere;
+}
+#phone .stats-overview .stats-changes {
+  min-width: 24rem;
+  table-layout: auto;
+}
+#phone .stats-overview .stats-changes th:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--paper);
+  min-width: 6rem;
+}
+
+#phone .trend-stage > div > label {
+  margin-top: 0.75rem;
+}
+#phone .report .goal-tools > button {
+  justify-content: center;
+}
+#phone .stats .trend-stage .plot-column input {
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+#phone .trend-stage .trend-reading strong {
+  font-weight: 650;
+}

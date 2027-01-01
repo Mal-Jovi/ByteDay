@@ -103,7 +103,9 @@ export function TrendPlot({
   series,
   range,
   lines,
+  touch = false,
 }: {
+  touch?: boolean;
   series: ChartSeries[];
   range: TrendRange;
   lines: boolean;
@@ -144,7 +146,8 @@ export function TrendPlot({
         className="trend-reading"
         data-multi={!!series[0].title}
         data-range={range}
-        aria-hidden="true"
+        aria-hidden={!touch}
+        aria-live={touch ? "polite" : undefined}
       >
         <strong>{periodLabel(focus)}</strong>
         {series.map(({ id, year, title, periods, color, dash }) => (
@@ -161,90 +164,110 @@ export function TrendPlot({
           </span>
         ))}
       </div>
-      <div
-        className="routine-plot"
-        role="radiogroup"
-        aria-label={range + " chart"}
-        data-range={range}
-        style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
-      >
-        {[100, 75, 50, 25, 0].map((n) => (
-          <div
-            className="plot-rule"
-            key={n}
-            style={{ bottom: n + "%" }}
-            aria-hidden="true"
+      {touch && (
+        <label>
+          Chart point
+          <select
+            value={active}
+            onChange={(e) => {
+              preview(null);
+              select(Number(e.target.value));
+            }}
           >
-            <span>{n}%</span>
-          </div>
-        ))}
-        {lines && (
-          <svg
-            className="trend-lines"
-            viewBox="0 0 100 100"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            {series.map(({ id, periods, color, dash }) => (
-              <path
-                key={id}
-                d={linePath(periods, columns)}
-                vectorEffect="non-scaling-stroke"
-                stroke={color}
-                strokeDasharray={dash}
-              />
+            {periods.map((p, i) => (
+              <option key={p.first} value={i}>
+                {periodLabel(p)}
+              </option>
             ))}
-          </svg>
-        )}
-        {Array.from({ length: columns }, (_, i) => {
-          if (!periods[i])
+          </select>
+        </label>
+      )}
+      <div className={touch ? "plot-scroll" : "plot-container"}>
+        <div
+          className="routine-plot"
+          role="radiogroup"
+          aria-label={range + " chart"}
+          data-range={range}
+          style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+        >
+          {[100, 75, 50, 25, 0].map((n) => (
+            <div
+              className="plot-rule"
+              key={n}
+              style={{ bottom: n + "%" }}
+              aria-hidden="true"
+            >
+              <span>{n}%</span>
+            </div>
+          ))}
+          {lines && (
+            <svg
+              className="trend-lines"
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              {series.map(({ id, periods, color, dash }) => (
+                <path
+                  key={id}
+                  d={linePath(periods, columns)}
+                  vectorEffect="non-scaling-stroke"
+                  stroke={color}
+                  strokeDasharray={dash}
+                />
+              ))}
+            </svg>
+          )}
+          {Array.from({ length: columns }, (_, i) => {
+            if (!periods[i])
+              return (
+                <div key={i} className="plot-column" aria-hidden="true">
+                  <small>{axis(i)}</small>
+                </div>
+              );
             return (
-              <div key={i} className="plot-column" aria-hidden="true">
+              <label key={i} className="plot-column" data-active={i === index}>
+                <input
+                  type="radio"
+                  name={group}
+                  checked={active === i}
+                  onChange={() => select(i)}
+                  onKeyDown={() => preview(null)}
+                  onMouseEnter={() => preview(i)}
+                  onMouseLeave={() => preview(null)}
+                  aria-label={series
+                    .map(({ year, periods, title }) => {
+                      const point = periods[i];
+                      return (
+                        (title ? title + " · " : "") +
+                        (point ? periodLabel(point) : year) +
+                        " · " +
+                        reading(point)
+                      );
+                    })
+                    .join(", ")}
+                />
+                {series.map(({ id, periods, color }) => {
+                  const point = periods[i];
+                  if (!lines)
+                    return <Bar key={id} period={point} color={color} />;
+                  if (!point?.possible) return null;
+                  return (
+                    <i
+                      key={id}
+                      className="trend-dot"
+                      style={{
+                        bottom: rate(point) + "%",
+                        backgroundColor: color,
+                      }}
+                    />
+                  );
+                })}
                 <small>{axis(i)}</small>
-              </div>
+              </label>
             );
-          return (
-            <label key={i} className="plot-column" data-active={i === index}>
-              <input
-                type="radio"
-                name={group}
-                checked={active === i}
-                onChange={() => select(i)}
-                onKeyDown={() => preview(null)}
-                onMouseEnter={() => preview(i)}
-                onMouseLeave={() => preview(null)}
-                aria-label={series
-                  .map(({ year, periods, title }) => {
-                    const point = periods[i];
-                    return (
-                      (title ? title + " · " : "") +
-                      (point ? periodLabel(point) : year) +
-                      " · " +
-                      reading(point)
-                    );
-                  })
-                  .join(", ")}
-              />
-              {series.map(({ id, periods, color }) => {
-                const point = periods[i];
-                if (!lines)
-                  return <Bar key={id} period={point} color={color} />;
-                if (!point?.possible) return null;
-                return (
-                  <i
-                    key={id}
-                    className="trend-dot"
-                    style={{
-                      bottom: rate(point) + "%",
-                      backgroundColor: color,
-                    }}
-                  />
-                );
-              })}
-              <small>{axis(i)}</small>
-            </label>
-          );
-        })}
+          })}
+        </div>
       </div>
     </>
   );

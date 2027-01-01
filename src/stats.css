@@ -1,0 +1,449 @@
+.stats {
+  font-variant-numeric: tabular-nums;
+}
+.trend-heading {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+}
+.routine-picker {
+  min-width: 0;
+}
+.routine-picker .dropdown-trigger {
+  width: 19ch;
+  padding: 8px 10px;
+}
+.routine-picker .dropdown-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 5px);
+  width: min(28ch, 100%);
+  max-height: min(36vh, 320px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.routine-picker .dropdown-option {
+  margin: 0;
+  justify-content: flex-start;
+  cursor: pointer;
+}
+.routine-picker input {
+  flex: none;
+  margin: 0;
+  width: 16px;
+  height: 16px;
+}
+.routine-picker .dropdown-option:is(:hover, :focus-within) {
+  background: var(--panel);
+}
+.stats-overview {
+  max-height: 144px;
+  border-top: 1px solid var(--edge);
+}
+.stats-overview thead {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+}
+.stats-changes tbody th {
+  max-width: 24ch;
+  overflow-wrap: anywhere;
+}
+.stats-overview td {
+  white-space: nowrap;
+}
+.stats-overview .stats-changes {
+  min-width: 525px;
+}
+@media (max-width: 600px) {
+  .stats-overview {
+    max-height: 225px;
+  }
+  .stats-overview .stats-changes {
+    min-width: 0;
+    table-layout: fixed;
+  }
+  .stats-overview .stats-changes :is(td, th) {
+    font-size: 12px;
+    padding-right: 3px;
+    white-space: normal;
+  }
+  .stats-overview .stats-changes td span {
+    display: block;
+    font-size: 11px;
+  }
+}
+.chart-type svg {
+  display: block;
+}
+.trend-years {
+  margin-bottom: 14px;
+}
+.trend-years[data-multi="true"] [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.stats-summary {
+  grid-template-columns: repeat(3, 1fr);
+}
+.stats-summary dd span {
+  font: 400 14px "DM Sans Variable", sans-serif;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.routine-trend {
+  --chart-current: var(--accent);
+  --chart-previous: light-dark(#bbc2cc, #9da6b2);
+  padding-bottom: 44px;
+}
+[data-palette="arctic"] .routine-trend {
+  --chart-offset: -55;
+}
+[data-palette="evergreen"] .routine-trend {
+  --chart-current: light-dark(#56d39d, #76dfb1);
+}
+.routine-trend .line {
+  margin-top: 20px;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.trend-years,
+.trend-page {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.trend-years button {
+  font-variant-numeric: tabular-nums;
+  gap: 6px;
+  padding: 6px 9px;
+  border: 1px solid var(--edge);
+}
+.trend-years [aria-pressed="true"] {
+  background: var(--paper);
+}
+.trend-years [aria-pressed="false"] {
+  color: var(--muted);
+}
+.trend-years [aria-pressed="false"] i {
+  border: 1px solid currentColor;
+}
+.trend-years [aria-disabled="true"] {
+  cursor: default;
+}
+.trend-body,
+.trend-stage {
+  position: relative;
+}
+.trend-page {
+  position: absolute;
+  z-index: 1;
+  top: -5px;
+}
+.trend-page button {
+  padding: 5px;
+}
+.trend-reading:not([data-range="Year"]) strong {
+  padding-left: 70px;
+}
+.trend-stage > [inert] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: plot-out 260ms ease-in-out both;
+}
+.trend-stage > [inert] + div {
+  animation: plot-in 260ms ease-in-out both;
+}
+@keyframes plot-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes plot-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.stats > h1 {
+  margin-bottom: 18px;
+}
+.trend-reading,
+.trend-reading span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  font-size: 14px;
+}
+.trend-reading strong {
+  margin-right: auto;
+  font-weight: 500;
+}
+.trend-reading span {
+  gap: 6px;
+}
+.trend-reading[data-multi="true"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr));
+  gap: 6px 16px;
+}
+.trend-reading[data-multi="true"] strong {
+  grid-column: 1 / -1;
+}
+.trend-reading[data-multi="true"] span {
+  font-size: 13px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.trend-reading b {
+  font-weight: 500;
+  min-width: 0;
+  margin-right: auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.trend-reading i {
+  flex: none;
+}
+.trend-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.trend-lines path,
+.trend-sample path {
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.trend-dot {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, 50%);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--paper);
+}
+.plot-column[data-active="true"] .trend-dot {
+  width: 10px;
+  height: 10px;
+}
+.trend-years i,
+.trend-reading i {
+  border-radius: 2px;
+  width: 11px;
+  height: 11px;
+}
+.routine-plot {
+  position: relative;
+  display: grid;
+  height: clamp(120px, 18vh, 230px);
+  margin: 24px 0 0 45px;
+}
+.plot-rule {
+  position: absolute;
+  width: 100%;
+  border-bottom: 1px solid var(--edge);
+}
+.plot-rule span {
+  position: absolute;
+  right: calc(100% + 9px);
+  transform: translateY(-50%);
+  font-size: 12px;
+  color: var(--muted);
+}
+.plot-column {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: min(4%, 3px);
+  margin: 0;
+  border-radius: 5px 5px 0 0;
+  transition: background-color 150ms ease-out;
+}
+.routine-plot[data-range="Month"] .plot-column {
+  gap: min(4%, 1px);
+}
+.routine-plot[data-range="Quarter"] .plot-column small {
+  white-space: nowrap;
+}
+.plot-column[data-active="true"] {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.plot-column small {
+  position: absolute;
+  top: calc(100% + 6px);
+  font-size: 12px;
+  text-align: center;
+}
+.plot-column[data-active="true"] small {
+  color: var(--accent);
+  font-weight: 700;
+}
+.routine-plot .plot-column input {
+  position: absolute;
+  inset: 0 0 -24px;
+  height: auto;
+  width: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 1;
+}
+.plot-column:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.routine-bar,
+.missing-bar {
+  width: min(30%, 22px);
+  min-width: 0;
+  overflow: hidden;
+  min-height: 3px;
+  text-align: center;
+}
+.routine-bar {
+  background: var(--accent);
+  border-radius: 4px 4px 0 0;
+}
+.missing-bar {
+  color: var(--muted);
+}
+.stats-scroll {
+  overflow-x: auto;
+}
+.stats-changes {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  text-align: left;
+}
+.stats-changes :is(th, td) {
+  padding: 7px 8px 7px 0;
+  border-bottom: 1px solid var(--edge);
+  font-weight: 500;
+}
+.stats-changes thead th,
+.stats-changes td span:not(.stats-delta) {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.stats-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+}
+.stats-delta[data-direction="down"] {
+  color: light-dark(#a23226, #ff998c);
+}
+.stats-delta[data-direction="up"] {
+  color: light-dark(#146c47, #77dba3);
+}
+.stats-delta svg {
+  font-size: 16px;
+}
+@media (min-width: 601px) {
+  .compact-period {
+    display: none;
+  }
+  .period-comparison td:nth-child(2) {
+    padding-inline: 4px;
+    text-align: center;
+  }
+}
+.period-comparison tr > :nth-child(2) {
+  white-space: nowrap;
+}
+.stats-changes tr > :last-child {
+  padding-right: 0;
+}
+@media (max-width: 980px) {
+  .plot-column small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 1100px) {
+  .trend-heading {
+    width: 100%;
+  }
+  .routine-picker .dropdown-menu {
+    left: min(168px, max(0px, 100% - 28ch));
+    right: auto;
+  }
+  .chart-type {
+    margin-right: auto;
+  }
+}
+@media (max-width: 600px) {
+  .routine-plot[data-range="Month"] .plot-column:nth-child(odd) small {
+    visibility: hidden;
+  }
+  .routine-trend {
+    padding-bottom: 60px;
+  }
+  .stats-summary dt {
+    min-height: 2.8em;
+  }
+  .trend-heading h2 {
+    font-size: 23px;
+  }
+  .routine-picker .dropdown-trigger {
+    font-size: 14px;
+  }
+  .routine-trend .line {
+    gap: 8px;
+  }
+  .routine-trend .appearances span {
+    padding-inline: 5px;
+  }
+  .routine-trend .appearances {
+    font-size: 13px;
+  }
+  .stats-summary dd span {
+    display: block;
+    font-size: 12px;
+  }
+  .trend-reading strong {
+    width: 100%;
+  }
+  .routine-plot {
+    margin-left: 36px;
+  }
+  .plot-column:nth-child(odd) small {
+    top: calc(100% + 24px);
+  }
+  .plot-column small {
+    white-space: nowrap;
+    font-size: 10px;
+  }
+  .period-comparison thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .period-comparison tbody,
+  .period-comparison tr {
+    display: grid;
+  }
+  .period-comparison tr {
+    grid-template-columns: 1fr 1fr;
+    border-bottom: 1px solid var(--edge);
+    padding-block: 8px;
+  }
+  .period-comparison :is(th, td) {
+    border: none;
+    padding: 3px 0;
+  }
+  .period-comparison td:nth-child(even) {
+    text-align: right;
+  }
+}

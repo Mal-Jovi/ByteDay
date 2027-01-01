@@ -242,3 +242,50 @@ it("matches previous calendar quarters across year boundaries, paging and short 
   const [q3] = routineStats([r], r, "2026-07-31").trend("Quarter", [2026], 0);
   expect(q3.previous?.last).toBe("2026-04-30");
 });
+
+import { loadPlanner } from "../companion/client";
+it("matches the desktop for projected host days across leap day, midnight, missing checks and a conflict", async () => {
+  const r = fresh("routine", { title: "Stretch", start: "2023-10-17" });
+  const rows = [
+    r,
+    ...["2023-12-31", "2024-01-01", "2024-02-29", "2024-03-02"].map((d) =>
+      mark(r, d),
+    ),
+    { ...mark(r, "2024-02-28"), conflicts: ["done"] },
+  ];
+  for (const today of [
+    "2024-01-01",
+    "2024-02-29",
+    "2024-03-02",
+    "2025-01-01",
+  ]) {
+    const data = await loadPlanner(
+      async <T>() =>
+        ({
+          day: today,
+          role: "full",
+          cursor: today,
+          next: null,
+          reset: true,
+          changes: rows.map((row) => ({
+            ...row,
+            revision: "a",
+            conflict: !!row.conflicts.length,
+          })),
+        }) as T,
+    );
+    const native = routineStats(rows, r, today),
+      phone = routineStats(
+        data.rows,
+        data.rows.find((row) => row.id === r.id)!,
+        data.day,
+      );
+    expect(phone.summary).toEqual(native.summary);
+    expect(phone.monthlyAverage).toEqual(native.monthlyAverage);
+    for (const range of ["Week", "Month", "Quarter", "Year"] as const) {
+      expect(phone.trend(range, native.years, 0)).toEqual(
+        native.trend(range, native.years, 0),
+      );
+    }
+  }
+});
