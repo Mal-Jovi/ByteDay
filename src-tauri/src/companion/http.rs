@@ -53,6 +53,7 @@ pub(super) async fn serve(
     pairing: Option<Arc<Pairing>>,
     reader: Reader,
     changed: Option<Changed>,
+    bridge: Option<super::sidecar::Bridge>,
 ) {
     let Ok(addr) = listener.local_addr() else {
         return;
@@ -69,12 +70,17 @@ pub(super) async fn serve(
             _ = &mut stop => break,
             Some(_) = connections.join_next(), if !connections.is_empty() => {},
             result = listener.accept(), if connections.len() < 16 => {
-                let Ok((socket, _)) = result else { break };
+                let Ok((mut socket, _)) = result else { break };
                 let pairing = pairing.clone();
                 let reader=reader.clone();
                 let changed=changed.clone();
                 let expected = expected.clone();
                 connections.spawn(async move {
+                    if let Some(bridge) = bridge {
+                        if !matches!(timeout(Duration::from_secs(3), bridge.verify(&mut socket)).await, Ok(Ok(()))) {
+                            return;
+                        }
+                    }
                     let mut http = http1::Builder::new();
                     http.keep_alive(false).max_buf_size(16 * 1024);
                     let connection = http.serve_connection(TokioIo::new(socket), service_fn(|req| respond(req, &expected, pairing.as_ref(), &reader,&changed)));

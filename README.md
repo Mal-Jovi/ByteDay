@@ -53,6 +53,12 @@ The dev app uses a separate local planner. Choose a disposable workspace if you�
 
 ### Use the Web Companion preview
 
+For the built-in macOS and Windows preview, use Go 1.27.5 and run `npm run tauri dev -- --config src-tauri/tsnet.conf.json` after `npm ci`. Open a disposable planner and choose **Settings → Web Companion → Start hosting**. Sign in to Tailscale when prompted. Connect the phone to the same tailnet, scan the QR in Safari and compare the six digits before approving a role. Stop hosting to revoke all sessions and shut down the helper. Hosting stays off on relaunch.
+
+The helper has an independent Tailscale identity. It leaves existing Serve routes alone. Its private device state stays in the desktop profile and HTTPS certificates publish the device hostname in public transparency logs. See the [sidecar handoff](docs/plans/desktop-web-companion-06-tsnet-handoff.md) for build, privacy and test details.
+
+#### Manual preview without the bundled sidecar
+
 Sharing is disabled in normal builds. With a disposable planner, run `npm run tauri dev -- --features web-companion`. Keep ByteDay open and the computer awake. Start in Settings → Web Companion. The host listens on this computer only.
 
 1. Connect the phone and computer to the same private Tailscale network. Restrict access to the intended devices. Check `tailscale serve status` first and use a dedicated hostname with no other applications, even on other ports. Do not expose the planner publicly.

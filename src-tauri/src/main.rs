@@ -313,6 +313,8 @@ fn main() {
             #[cfg(feature = "web-companion")]
             companion::companion_start,
             #[cfg(feature = "web-companion")]
+            companion::companion_login,
+            #[cfg(feature = "web-companion")]
             companion::companion_stop,
             #[cfg(feature = "web-companion")]
             companion::companion_status,

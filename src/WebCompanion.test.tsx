@@ -191,3 +191,44 @@ it.each(["opened", "expired"])(
     } else expect(native).not.toHaveBeenCalled();
   },
 );
+
+it("keeps built-in hosting off until requested and can stop during login", async () => {
+  const idle = { ...off, builtin: true };
+  const login = { ...idle, listening: true, connecting: true, login: true };
+  send
+    .mockResolvedValueOnce(idle)
+    .mockResolvedValueOnce(login)
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce(idle);
+  render(<WebCompanion />);
+  const start = await screen.findByText("Start hosting");
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(screen.queryByLabelText("Port")).toBeNull();
+  expect(screen.queryByLabelText(/Private HTTPS/)).toBeNull();
+  fireEvent.click(start);
+  const signIn = await screen.findByText("Sign in to Tailscale");
+  expect(screen.queryByRole("img")).toBeNull();
+  fireEvent.click(signIn);
+  expect(send).toHaveBeenLastCalledWith("companion_login");
+  fireEvent.click(screen.getByText("Stop hosting"));
+  await screen.findByText("Start hosting");
+  expect(send).toHaveBeenLastCalledWith("companion_stop", undefined);
+});
+
+it("presents the QR only after the built-in node is ready and clears it on failure", async () => {
+  vi.useFakeTimers();
+  const busy = { ...off, builtin: true, listening: true };
+  send
+    .mockResolvedValueOnce({ ...busy, connecting: true })
+    .mockResolvedValueOnce({ ...busy, access })
+    .mockResolvedValueOnce({ ...off, builtin: true, error: "Disconnected" });
+  await act(async () => {
+    render(<WebCompanion />);
+  });
+  expect(screen.queryByRole("img")).toBeNull();
+  await act(async () => vi.advanceTimersByTimeAsync(2000));
+  expect(screen.getByRole("img", { name: /QR code/ })).toBeTruthy();
+  await act(async () => vi.advanceTimersByTimeAsync(2000));
+  expect(screen.queryByRole("img")).toBeNull();
+  expect(screen.getByRole("alert").textContent).toBe("Disconnected");
+});

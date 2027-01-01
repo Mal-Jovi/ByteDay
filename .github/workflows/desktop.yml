@@ -77,6 +77,17 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: tsnet/go.sum
+      - name: Test the private hosting sidecar without joining a tailnet
+        working-directory: tsnet
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          go test -mod=readonly ./...
+          go mod verify
       - name: Install stable Rust
         run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
       - run: rustup default stable
@@ -90,9 +101,15 @@ jobs:
       - name: Check the opt-in Web Companion
         run: |
           npm run build:companion
-          cargo test --locked --release --manifest-path src-tauri/Cargo.toml --features web-companion companion
-      - name: Build unsigned desktop package
-        run: npm run tauri build -- --bundles ${{ matrix.bundle }}
+          cargo test --locked --release --manifest-path src-tauri/Cargo.toml --features tsnet companion
+      - name: Build unsigned desktop package with private hosting
+        run: npm run tauri build -- --config src-tauri/tsnet.conf.json --bundles ${{ matrix.bundle }}
+      - name: Verify bundled macOS helper
+        if: runner.os == 'macOS'
+        run: test -x src-tauri/target/release/bundle/macos/ByteDay.app/Contents/MacOS/byteday-tsnet
+      - name: Verify Windows helper staged for NSIS
+        if: runner.os == 'Windows'
+        run: Get-Item -LiteralPath src-tauri/target/release/byteday-tsnet.exe -ErrorAction Stop
 
   release-checks:
     runs-on: ubuntu-24.04
