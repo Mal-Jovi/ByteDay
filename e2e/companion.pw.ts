@@ -223,7 +223,9 @@ test("read-only phone shares the host day, reports, photos and navigation withou
   expect(historyReads).toBe(2);
   await page.getByText("More", { exact: true }).click();
   await page.getByText("Progress", { exact: true }).click();
-  await page.getByText("Morning walk").click();
+  await page
+    .getByRole("button", { name: "Stats for Morning walk", exact: true })
+    .click();
   await expect(page.getByText("Year to date")).toBeVisible();
   await page.getByText("Read only").click();
   await page.getByLabel("Palette").selectOption("arctic");
@@ -681,4 +683,125 @@ test("all grid positions and progress remain accessible in a filled grid", async
   const review = page.getByRole("button", { name: /Review conflict/ });
   await review.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("Progress corrections and Stats use the host day and preserve the reporting window", async ({
+  page,
+}) => {
+  const assets = companionAssets();
+  const changes: any[] = fixture.changes.map((r) => ({
+    ...r,
+    fields: { ...r.fields },
+  }));
+  changes[5].fields.start = "2024-01-01";
+  changes.push({
+    ...changes[5],
+    id: "12",
+    fields: { title: "Read", start: "2025-03-01" },
+  });
+  let writes = 0;
+  await page.route("https://companion.test/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const asset = assets.get(path);
+    if (asset)
+      return route.fulfill({
+        body: readFileSync(asset[0]),
+        contentType: asset[1],
+      });
+    if (path.endsWith("/session"))
+      return route.fulfill({
+        json: { role: "full", expires: 2000000000, csrf: "test" },
+      });
+    if (path.endsWith("/drafts"))
+      return route.fulfill({ json: { drafts: [] } });
+    if (path.endsWith("/planner"))
+      return route.fulfill({
+        json: { ...base, role: "full", cursor: "s" + writes, changes },
+      });
+    if (path.endsWith("/mutate")) {
+      const { change } = route.request().postDataJSON();
+      expect(change).toMatchObject({
+        type: "check",
+        routine: "5",
+        date: "2026-03-01",
+        expected: null,
+        done: true,
+      });
+      writes++;
+      changes.push({
+        kind: "check",
+        id: "check",
+        created: 13,
+        fields: { date: change.date, routine: change.routine, done: "yes" },
+        revision: "v2",
+      });
+      return route.fulfill({ json: { id: "check", revision: "v2" } });
+    }
+    return route.fulfill({ body: "null", contentType: "application/json" });
+  });
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto("https://companion.test/");
+  await button("More").click();
+  await button("Progress").click();
+  const period = page.getByLabel("Reporting period");
+  await period.selectOption("12");
+  await expect(
+    page.getByRole("button", { name: /Review week ending/ }),
+  ).toHaveCount(12);
+  await period.selectOption("4");
+  await button("Review week ending Mar 1, 2026").click();
+  await button("Morning walk 2026-03-01").click();
+  await expect(button("Morning walk 2026-03-01")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(button("Long run 2026-03-01")).toHaveCount(0);
+  await button("View stats for Morning walk").click();
+  await expect(page.getByText("Check-ins in 2026")).toBeVisible();
+  await expect(page.locator(".stats-summary dd").first()).toContainText(
+    "2 of 67 days",
+  );
+  for (const range of ["Week", "Month", "Quarter", "Year"]) {
+    await page.getByRole("radio", { name: range, exact: true }).check();
+    const point = page.getByLabel("Chart point");
+    await point.selectOption("0");
+    await expect(
+      page
+        .getByRole("radiogroup", { name: range + " chart" })
+        .getByRole("radio")
+        .first(),
+    ).toBeChecked();
+    if (
+      range !== "Year" &&
+      (await button("Previous " + range.toLowerCase()).isEnabled())
+    ) {
+      await button("Previous " + range.toLowerCase()).click();
+      await button("Next " + range.toLowerCase()).click();
+    }
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+  await page.getByRole("radio", { name: "Bar chart" }).check();
+  await button("2025").click();
+  await expect(button("2026")).toHaveAttribute("aria-disabled", "true");
+  await button("Routines, Morning walk").click();
+  await page.getByRole("checkbox", { name: "Read" }).check();
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("table", { name: "Year-to-date averages" }),
+  ).toContainText("Read");
+  await page.goBack();
+  await expect(period).toHaveValue("1");
+  await expect(button("Morning walk 2026-03-01")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await button("Return to today").click();
+  await expect(button("Next period")).toBeDisabled();
+  expect(writes).toBe(1);
 });

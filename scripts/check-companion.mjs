@@ -187,6 +187,32 @@ try {
       await button("Delete reflection").click();
       await button("Undo reflection deletion").click();
       await expect(page.getByAltText("Reflection photo 2")).toBeVisible();
+      const routine = "Stretch " + engine;
+      await button("Daily Plan").click();
+      await button("New routine").click();
+      await page.getByRole("dialog").getByLabel("Title").fill(routine);
+      await button("Done").click();
+      await button("More").click();
+      await button("Progress").click();
+      await page
+        .getByRole("checkbox", { name: new RegExp("^" + routine + " on") })
+        .click();
+      await expect(
+        page.getByRole("checkbox", { name: new RegExp("^" + routine + " on") }),
+      ).toBeChecked();
+      await button("View stats for " + routine).click();
+      await expect(page.locator(".stats-summary dd").first()).toContainText(
+        "1 of 1 days",
+      );
+      await page.getByRole("radio", { name: "Week", exact: true }).check();
+      await expect(
+        page.getByRole("radiogroup", { name: "Week chart" }),
+      ).toBeVisible();
+      await page.goBack();
+      await expect(
+        page.getByRole("checkbox", { name: new RegExp("^" + routine + " on") }),
+      ).toBeChecked();
+      console.log(engine, "Progress → Stats → Progress passed");
       await button("Full planner").click();
       await button("Sign out").click();
       await expect(page.getByText(/signed out/)).toBeVisible();

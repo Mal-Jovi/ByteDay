@@ -20,8 +20,8 @@ import {
   goalProgress,
   byTargetDate,
 } from "../src/agenda";
-import { eligible, history as progress, percent } from "../src/history";
-import { routineStats } from "../src/routineStats";
+import { eligible } from "../src/history";
+import { Reports } from "./Reports";
 import { GridShortcut } from "../src/GridShortcut";
 import { Landscape } from "../src/Landscape";
 import { palettes, type Palette } from "../src/useTheme";
@@ -58,7 +58,7 @@ type Location = {
   goal?: string;
 
   date?: string;
-  routine?: string;
+
   scroll?: number;
 };
 type Props = {
@@ -130,7 +130,8 @@ export function Phone({
   }, [removed, planner.rows]);
   const [saving, setSaving] = useState(false);
   const lock = useRef(false);
-  const [logDay, pickDay] = useState("");
+  const [period, choosePeriod] = useState({ weeks: 1, back: 0, date: "" });
+  const [routines, chooseRoutines] = useState<string[]>([]);
   const connected = full && !offline && !visibility.aborted;
   useEffect(() => {
     if (!connected || editing) return;
@@ -421,123 +422,6 @@ export function Phone({
       </>
     );
   }
-  function report() {
-    const summary = progress(rows, day, 1, 0);
-    if (page === "Progress")
-      return (
-        <>
-          <h2>Last seven days</h2>
-          {Object.entries({
-            "Routine completion": percent(summary.score),
-            "Tasks completed": summary.task,
-            "Goal actions": summary.step,
-            "Other goals": summary.milestone,
-            Reflections: summary.reflections,
-            "Average rating": summary.rating ?? "—",
-          }).map(([label, value]) => (
-            <div key={label} className="line">
-              <div>{label}</div>
-              <strong>{value}</strong>
-            </div>
-          ))}
-          {goals(of("goal"))}
-          {full && (
-            <>
-              <h2>Routine check-ins</h2>
-              <label>
-                Check-in date
-                <input
-                  type="date"
-                  max={day}
-                  value={logDay || day}
-                  onChange={(e) => pickDay(e.target.value)}
-                />
-              </label>
-              {of("routine")
-                .filter((r) => eligible(r, logDay || day, day))
-                .map((r) => {
-                  const log = of("check").find(
-                    (c) =>
-                      c.fields.date === (logDay || day) &&
-                      c.fields.routine === r.id,
-                  );
-                  const conflict = r.conflicts.length || log?.conflicts.length;
-                  return (
-                    <button
-                      key={r.id}
-                      className="line"
-                      role="checkbox"
-                      aria-checked={!!log && done(log)}
-                      disabled={disabled || !!conflict}
-                      onClick={() => tick(r, logDay || day, log)}
-                    >
-                      <span className="mark round">
-                        {log && done(log) && <Check />}
-                      </span>
-                      {r.fields.title}
-                      {conflict ? " · Review on desktop" : ""}
-                    </button>
-                  );
-                })}
-            </>
-          )}
-          <h2>Routines</h2>
-          {summary.logs.map((log) => (
-            <button
-              className="line"
-              key={log.routine.id}
-              onClick={() => go("Stats", { routine: log.routine.id })}
-            >
-              <div>{log.routine.fields.title}</div>
-              {percent(log)}
-              <CaretRight />
-            </button>
-          ))}
-        </>
-      );
-    const routines = of("routine");
-    const routine = routines.find((r) => r.id === place.routine) ?? routines[0];
-    if (!routine) return <p>No routines yet.</p>;
-    const stats = routineStats(rows, routine, day);
-    return (
-      <>
-        <label>
-          Routine
-          <select
-            value={routine.id}
-            onChange={(e) => go(page, { routine: e.target.value })}
-          >
-            {routines.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.fields.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <h2>
-          Year to date<small>{percent(stats.summary)}</small>
-        </h2>
-        <p>
-          {stats.summary.hits} of {stats.summary.possible} eligible days
-        </p>
-        {stats
-          .trend("Year", [Number(day.slice(0, 4))], 0)[0]
-          .periods.map((m) => (
-            <div key={m.first} className="line">
-              {format(m.first).split(" ")[0]}
-              <div>
-                <progress
-                  aria-label={format(m.first)}
-                  value={m.hits}
-                  max={m.possible || 1}
-                />
-              </div>
-              {percent(m)}
-            </div>
-          ))}
-      </>
-    );
-  }
   return (
     <>
       <main>
@@ -690,7 +574,26 @@ export function Phone({
               <CaretRight />
             </button>
           ))}
-        {(page === "Progress" || page === "Stats") && report()}
+        {(page === "Progress" || page === "Stats") && (
+          <Reports
+            page={page}
+            rows={rows}
+            today={day}
+            period={period}
+            change={choosePeriod}
+            selected={routines}
+            onSelect={chooseRoutines}
+            openStats={(id) => {
+              chooseRoutines([id]);
+              go("Stats");
+            }}
+            review={() => go("Settings")}
+            disabled={disabled}
+            tick={tick}
+            add={full ? add("routine") : null}
+            goals={goals(of("goal"))}
+          />
+        )}
         {page === "Settings" && (
           <>
             <label>

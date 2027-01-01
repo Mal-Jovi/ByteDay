@@ -42,9 +42,11 @@ function Crossfade({ view, children }: Frame) {
 export function RoutineTrend({
   reports,
   picker,
+  touch = false,
 }: {
   reports: RoutineStats[];
   picker: ReactNode;
+  touch?: boolean;
 }) {
   const [range, setRange] = useState<TrendRange>("Year");
   const [lines, setLines] = useState(true);
@@ -209,7 +211,12 @@ export function RoutineTrend({
                   visible,
                 ])}
               >
-                <TrendPlot series={series} range={range} lines={lines} />
+                <TrendPlot
+                  touch={touch}
+                  series={series}
+                  range={range}
+                  lines={lines}
+                />
               </Crossfade>
             </div>
           </>

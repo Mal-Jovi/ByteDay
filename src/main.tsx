@@ -31,6 +31,7 @@ import { Stats } from "./Stats";
 import { Editor } from "./Editor";
 import "@fontsource-variable/dm-sans";
 import "./style.css";
+import "./stats.css";
 const pages = {
   Today: SquaresFour,
   "Daily Plan": CheckSquare,
