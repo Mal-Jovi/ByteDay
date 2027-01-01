@@ -111,3 +111,26 @@ cargo test --release --locked --manifest-path src-tauri/Cargo.toml tests::benchm
 For physical-device validation, repeat this procedure separately with iCloud Drive, Google Drive, Dropbox and OneDrive. On two computers, create and join a disposable folder, pause both providers, change separate fields, resume transfer and compare both views. Repeat with conflicting titles and a deletion. Resolve on one computer, reopen both, and verify the same result. Also test a provider placeholder, offline launch and folder disconnection. See [release validation](RELEASE.md) for optional provider and OS credential tests.
 
 History grows with every save. Startup, manual and periodic full verification still examine the entire folder. Long individual record histories increase edit cost. Packing reduces file count and preserves earlier contents. It does not provide secure erasure. Decoded events must fit within 4 MB. Encrypted JSON files can be larger due to encoding. Use a provider that supports local atomic publication and keep files downloaded. Filesystem availability, cloud delivery, and remote durability are separate concerns. A blocked filesystem call can delay background operations while local editing continues.
+
+## Web Companion preview
+
+The optional host uses the active desktop database and the existing sync worker. Pairing a browser never creates a second folder participant. The host calendar date and time zone determine Today, routine eligibility and report boundaries. With the page visible, the browser normally polls every ten seconds, also refreshing on focus and after a save. A saved change is committed on the desktop. Check Desktop sync separately for publication or folder errors.
+
+After a lost response, use **Check and retry**. The desktop checks the operation receipt before repeating a change. Review a newer revision before applying edits. A conflict resolution must match all current versions. Use Settings to review versions or restore deleted records. Restore a deleted goal or routine before its child records. Each restoration adds an event.
+
+Ordinary phone drafts and manual merge drafts live separately in memory on the host, scoped to that browser session. They can survive reloading the page once acknowledged. They expire with the session, including sign-out, revocation, stopping the host or switching workspaces. Journal edits and camera selections awaiting Save can be lost on reload. Browser storage retains only explicitly chosen presentation preferences. Session authentication uses a private cookie. These rules are separate from the desktop webview drafts above.
+
+### Journal recovery
+
+Up to three ordered photos per reflection are stored locally. A phone can view them through the desktop that holds them. Check a readable SQLite backup before moving to a new computer.
+
+| Source | Event history and journal text | Local photo bytes | What happens on import |
+| --- | --- | --- | --- |
+| Synced folder, including encrypted and compact formats | Yes | No | Another desktop may display the same entry without its images. |
+| Encrypted history backup | Yes | No | Supply its recovery key on the computer. Existing local photos stay in place. |
+| Readable JSON export | Yes | No | Import merges events and keeps existing photos. |
+| Readable SQLite backup | Yes | Yes, when present in that database | Review counts on the computer. Add missing sets, skip identical sets and explicitly keep or replace differing sets. A legacy backup without a photo table leaves local sets alone. |
+
+Restore validates events and photo sets before committing them together. Restore does not transfer device permissions, pairing sessions, credentials or operation receipts. Deleting an entry retains its current local attachments for restoration. Removing or replacing individual images loses their former bytes unless a separate SQLite backup still holds them. Protect readable backups, which can also contain deleted records. Choose files on the host outside sync folders.
+
+For a workspace change or restore, finish pending edits first. Sharing stops before the desktop applies the transition and can stay off even if the operation fails. Pair again after checking the active database. Stopping sharing or rebuilding without the feature leaves committed records and images available. Do not roll back the database to disable sharing.

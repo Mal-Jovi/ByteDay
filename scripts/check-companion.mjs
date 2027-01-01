@@ -127,7 +127,34 @@ try {
           : route.abort(),
       );
       page.setDefaultTimeout(9000);
-      page.on("pageerror", (e) => console.error(e.message));
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e.name));
+      async function checkWidths(screen) {
+        for (const [width, height] of [
+          [320, 640],
+          [430, 932],
+          [844, 390],
+          [390, 780],
+        ]) {
+          await page.setViewportSize({ width, height });
+          await expect
+            .poll(
+              () =>
+                page.evaluate(
+                  () =>
+                    document.documentElement.scrollWidth - window.innerWidth,
+                ),
+              {
+                message:
+                  screen +
+                  " should fit " +
+                  width +
+                  "px without horizontal page scrolling",
+              },
+            )
+            .toBeLessThanOrEqual(1);
+        }
+      }
       const button = (name) => page.getByRole("button", { name, exact: true });
       const dialog = page.getByRole("dialog", {
         name: "Reflection",
@@ -170,6 +197,7 @@ try {
       await button("Next photo").click();
       await expect(page.getByAltText("Journal photo 2 of 3")).toBeVisible();
       await button("Close photo").click();
+      await checkWidths("Journal");
       await button("Edit reflection").click();
       await expect(dialog.getByLabel("What went well")).toHaveValue(
         "First snow",
@@ -208,10 +236,12 @@ try {
       await expect(
         page.getByRole("radiogroup", { name: "Week chart" }),
       ).toBeVisible();
+      await checkWidths("Stats");
       await page.goBack();
       await expect(
         page.getByRole("checkbox", { name: new RegExp("^" + routine + " on") }),
       ).toBeChecked();
+      await checkWidths("Progress");
       console.log(engine, "Progress → Stats → Progress passed");
       await button("Full planner").click();
       await page
@@ -237,6 +267,7 @@ try {
       });
       await conflict.click();
       const title = page.locator(".recovery textarea").first();
+      await checkWidths("Conflict review");
       await title.fill("Merged " + engine);
       await expect(page.getByText("Merge draft held on desktop")).toBeVisible();
       await page.reload();
@@ -265,8 +296,27 @@ try {
         engine,
         "private appearance, host cancellation, saved merge and restoration passed",
       );
+      await checkWidths("Settings");
       await button("Sign out").click();
       await expect(page.getByText(/signed out/)).toBeVisible();
+      expect(
+        await page.evaluate(() => ({
+          local: Object.keys(localStorage).sort(),
+          session: sessionStorage.length,
+          visibleCookies: document.cookie.length,
+          plannerVisible: document.body.innerText.includes("First snow"),
+        })),
+      ).toEqual({
+        local: ["byteday:palette", "byteday:theme"],
+        session: 0,
+        visibleCookies: 0,
+        plannerVisible: false,
+      });
+      expect(errors).toEqual([]);
+      console.log(
+        engine,
+        "portrait, landscape and signed-out storage checks passed",
+      );
       console.log(
         engine,
         "paired HTTPS journal, photo, reload, restore and sign-out passed",
