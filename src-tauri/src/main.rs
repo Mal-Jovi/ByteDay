@@ -37,9 +37,9 @@ impl App {
         let worker = Worker::start(open(&path)?, notify)?;
         Ok(Self {
             path,
-            worker,
             #[cfg(feature = "web-companion")]
-            host: companion::Host::default(),
+            host: companion::Host::new(worker.status.clone()),
+            worker,
         })
     }
 }
@@ -64,12 +64,25 @@ struct Snapshot {
 fn snapshot(path: &Path, status: &Status, since: Option<i64>) -> Result<Snapshot> {
     let mut conn = connect(path)?;
     let c = conn.transaction()?;
-    let cursor = cursor(&c)?;
+    let (snapshot, checkpoint_needed) = read_snapshot(&c, status, since)?;
+    drop(c);
+    if checkpoint_needed {
+        // Failure to populate a cache must never prevent opening a planner.
+        let _ = checkpoint::store(&conn, snapshot.cursor, &snapshot.rows);
+    }
+    Ok(snapshot)
+}
+fn read_snapshot(
+    c: &rusqlite::Connection,
+    status: &Status,
+    since: Option<i64>,
+) -> Result<(Snapshot, bool)> {
+    let cursor = cursor(c)?;
     let reset = since.is_none_or(|n| n < 0 || n > cursor);
     let (rows, checkpoint_needed) = match since {
         Some(n) if n == cursor => (Vec::new(), false),
         Some(n) if !reset => {
-            let history = changed_events(&c, n)?;
+            let history = changed_events(c, n)?;
             let mut rows: Vec<_> = groups(&history)
                 .into_values()
                 .filter_map(|g| view(g).0)
@@ -77,19 +90,19 @@ fn snapshot(path: &Path, status: &Status, since: Option<i64>) -> Result<Snapshot
             rows.sort_by_key(|r| (r.created, r.id));
             (rows, false)
         }
-        _ => checkpoint::read(&c, cursor)?,
+        _ => checkpoint::read(c, cursor)?,
     };
-    let folder = get(&c, "folder")?;
-    let last = get(&c, "last")?;
+    let folder = get(c, "folder")?;
+    let last = get(c, "last")?;
     let pending = c.query_row("SELECT count(*) FROM events WHERE sent=0", [], |r| r.get(0))?;
-    let (phase, error) = status.read(&c, &folder, &last, pending)?;
+    let (phase, error) = status.read(c, &folder, &last, pending)?;
     let snapshot = Snapshot {
         #[cfg(feature = "web-companion")]
         companion: true,
         development: DEVELOPMENT,
-        ready: get(&c, "ready")? == "yes",
-        encrypted: get(&c, "encrypted")? == "yes",
-        compact: sync::compact_status(&c)?,
+        ready: get(c, "ready")? == "yes",
+        encrypted: get(c, "encrypted")? == "yes",
+        compact: sync::compact_status(c)?,
         folder,
         last,
         error,
@@ -99,12 +112,7 @@ fn snapshot(path: &Path, status: &Status, since: Option<i64>) -> Result<Snapshot
         reset,
         rows,
     };
-    drop(c);
-    if checkpoint_needed {
-        // Failure to populate a cache must never prevent opening a planner.
-        let _ = checkpoint::store(&conn, cursor, &snapshot.rows);
-    }
-    Ok(snapshot)
+    Ok((snapshot, checkpoint_needed))
 }
 #[tauri::command]
 async fn state(app: State<'_, App>, since: Option<i64>) -> Result<Snapshot, String> {

@@ -59,9 +59,9 @@ function BrowserRow({
               </label>
               <p>
                 {role === "view"
-                  ? "View only will include your planner, journal and photos."
-                  : "Full planner will allow reading, editing, deleting and restoring records, including journal photos."}{" "}
-                This preview only verifies pairing.
+                  ? "View only shares your planner, private journal and photos."
+                  : "Full planner shares your planner, private journal and photos."}{" "}
+                Both roles are read-only in this preview.
               </p>
             </>
           )}

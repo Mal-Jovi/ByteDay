@@ -2,13 +2,18 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
     <title>ByteDay Web Companion</title>
     <link rel="stylesheet" href="/style.css" />
     <script type="module" src="/pair.js"></script>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icon.png" />
   </head>
   <body>
-    <main>
+    <main id="access">
       <header>
         <svg
           aria-hidden="true"
@@ -52,7 +57,10 @@
         <strong id="code" hidden></strong>
       </section>
       <button id="action" hidden></button>
-      <footer>Planner data stays in the desktop app during this preview.</footer>
+      <footer>
+        Only approved browsers can view your planner, journal and photos.
+      </footer>
     </main>
+    <div id="phone" hidden></div>
   </body>
 </html>

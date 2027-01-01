@@ -1,3 +1,5 @@
+import { openPlanner, closePlanner, maskPlanner } from "./mobile";
+const access = document.querySelector("#access");
 const message = document.querySelector("#message");
 const code = document.querySelector("#code");
 const button = document.querySelector("#action");
@@ -7,6 +9,7 @@ let state = "initial";
 let csrf;
 
 function show(text, action = "", callback, digits = "") {
+  access.hidden = false;
   message.textContent = text;
   code.textContent = digits;
   code.hidden = !digits;
@@ -20,6 +23,7 @@ async function api(path, post = false) {
   const headers = { "X-ByteDay": "1" };
   if (post) headers["Content-Type"] = "application/json";
   if (path === "sign-out") headers["X-CSRF-Token"] = csrf;
+  const signal = active.signal;
   const response = await fetch("/api/v1/" + path, {
     method: post ? "POST" : "GET",
     headers,
@@ -29,10 +33,13 @@ async function api(path, post = false) {
     cache: "no-store",
   });
   if (!response.ok) throw response.status;
-  return response.json();
+  const data = await response.json();
+  if (signal !== active?.signal || signal.aborted) throw Error();
+  return data;
 }
 
 function ready(text) {
+  closePlanner();
   csrf = undefined;
   state = "ready";
   show(text, "Request access", request);
@@ -41,14 +48,16 @@ function ready(text) {
 function paired(session) {
   state = "paired";
   csrf = session.csrf;
-  const role = session.role === "full" ? "Full planner" : "View only";
-  const expiry = new Date(session.expires * 1000).toLocaleString();
-  show(
-    `This browser is paired with ByteDay. ${role} access expires ${expiry} or when the desktop host stops.`,
-    "Sign out",
-    signOut,
+  show("Loading your planner…");
+  openPlanner(
+    session,
+    () => {
+      closePlanner();
+      show("Signing out…");
+      run(signOut);
+    },
+    () => ready("Access ended. Request access again to reconnect."),
   );
-  timer = setTimeout(() => run(check), 5000);
 }
 
 function compare(digits) {
@@ -79,7 +88,7 @@ async function check() {
   try {
     paired(await api("session"));
   } catch (status) {
-    if (status !== 401) throw status;
+    if (status !== 401 || state === "paired") throw status;
     await poll();
   }
 }
@@ -94,6 +103,7 @@ async function run(action) {
     await action();
   } catch (status) {
     if (controller !== active) return;
+    closePlanner();
     if (status === 401) {
       ready(
         state === "pending"
@@ -117,6 +127,8 @@ async function run(action) {
         check,
       );
     }
+    if (state === "paired" && status !== 401 && action !== signOut)
+      timer = setTimeout(refresh, 10000);
   } finally {
     clearTimeout(timeout);
   }
@@ -133,6 +145,7 @@ function refresh() {
 }
 function hide() {
   clearTimeout(timer);
+  maskPlanner();
   active?.abort();
   active = undefined;
   csrf = undefined;

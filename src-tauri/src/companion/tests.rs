@@ -42,7 +42,7 @@ async fn send(port: u16, wire: String) -> String {
 }
 
 #[tokio::test]
-async fn only_the_preview_and_its_stylesheet_are_available() {
+async fn preview_serves_only_the_public_shell_and_its_assets() {
     let (_dir, path) = planner();
     let host = Host::default();
     let p = port();
@@ -53,6 +53,9 @@ async fn only_the_preview_and_its_stylesheet_are_available() {
     assert!(page.contains("default-src 'none'") && page.contains("no-store"));
     assert!(page.contains("<script type=\"module\""));
     let style = page
+        .split_once("rel=\"stylesheet\"")
+        .unwrap()
+        .1
         .split_once("href=\"")
         .unwrap()
         .1
@@ -63,6 +66,10 @@ async fn only_the_preview_and_its_stylesheet_are_available() {
     assert!(style.starts_with("/assets/index-"));
     let css = request(p, &format!("GET {style}")).await;
     assert!(css.contains("text/css") && css.contains(".landscape"));
+    assert!(request(p, "GET /manifest.webmanifest")
+        .await
+        .contains("standalone"));
+    assert!(request(p, "HEAD /icon.png").await.contains("image/png"));
     let head = request(p, "HEAD /").await;
     assert!(head.starts_with("HTTP/1.1 200") && head.ends_with("\r\n\r\n"));
     for path in [
@@ -176,7 +183,7 @@ fn credential(response: &str) -> &str {
 }
 
 #[tokio::test]
-async fn pairing_http_rejects_untrusted_requests_and_exposes_no_planner_or_administration() {
+async fn pairing_http_rejects_untrusted_requests_and_blocks_writes_and_administration() {
     let (_dir, path) = planner();
     let host = Host::default();
     let p = port();
@@ -266,4 +273,296 @@ async fn pairing_http_rejects_untrusted_requests_and_exposes_no_planner_or_admin
         .await
         .starts_with("HTTP/1.1 401"));
     host.stop(true).await;
+}
+
+fn payload(response: &str) -> serde_json::Value {
+    assert!(
+        response.starts_with("HTTP/1.1 200"),
+        "{}",
+        response.lines().next().unwrap()
+    );
+    assert!(response.contains("no-store"));
+    serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap()
+}
+
+#[tokio::test]
+async fn scoped_planner_journal_and_photos_require_a_live_session() {
+    use crate::model::Edit;
+    use serde_json::json;
+    use uuid::Uuid;
+    let (_dir, path) = planner();
+    let mut c = db::connect(&path).unwrap();
+    let id = Uuid::new_v5(&Uuid::NAMESPACE_URL, b"journal/2026-03-08");
+    let new = Edit {
+        id,
+        kind: "journal".into(),
+        heads: vec![],
+        fields: serde_json::from_value(
+            json!({"date":"2026-03-08","rating":"5","wins":"private text","title":"wrong field"}),
+        )
+        .unwrap(),
+        deleted: false,
+        resolve: false,
+    };
+    let photo=serde_json::from_value(json!({"expected":[],"photos":[{"id":Uuid::new_v4(),"mime":"image/jpeg","data":"/9j/AA=="}]})).unwrap();
+    let head = db::edit_with_photos(&mut c, new, Some(photo)).unwrap();
+    let host = Host::default();
+    let p = port();
+    host.start(path, p, Some(format!("https://{DOMAIN}")))
+        .await
+        .unwrap();
+    let pair = host
+        .slot
+        .lock()
+        .await
+        .server
+        .as_ref()
+        .unwrap()
+        .pairing
+        .clone()
+        .unwrap();
+    for role in [pairing::Role::View, pairing::Role::Full] {
+        let pending = api(p, "POST", "pair", "", "", "{}").await;
+        let cookie = credential(&pending);
+        for path in [
+            "planner",
+            "journal",
+            "journal?date=2026-03-08",
+            "photos?date=2026-03-08",
+        ] {
+            assert!(api(p, "GET", path, cookie, "", "")
+                .await
+                .starts_with("HTTP/1.1 401"));
+        }
+        let overview = serde_json::to_value(pair.overview()).unwrap();
+        let browser = serde_json::from_value(overview["browsers"][0]["id"].clone()).unwrap();
+        pair.decide(Decision::Approve { id: browser, role })
+            .unwrap();
+        let auth = api(p, "POST", "exchange", cookie, "", "{}").await;
+        let live = credential(&auth);
+        let response = api(p, "GET", "planner", live, "", "").await;
+        for secret in [
+            "private text",
+            "wrong field",
+            "/9j/AA==",
+            "versions",
+            "heads",
+            "folder",
+            "device",
+            &db::get(&c, "device").unwrap(),
+            &head.to_string(),
+        ] {
+            assert!(!response.contains(secret));
+        }
+        let first = payload(&response);
+        assert_eq!(
+            first["changes"][0]["fields"],
+            json!({"date":"2026-03-08","rating":"5"})
+        );
+        assert_eq!(first["role"], json!(role));
+        assert_eq!(first["reset"], true);
+        let cursor = first["cursor"].as_str().unwrap();
+        let delta = format!("planner?since={cursor}");
+        assert_eq!(
+            payload(&api(p, "GET", &delta, live, "", "").await)["changes"],
+            json!([])
+        );
+        assert_eq!(
+            payload(&api(p, "GET", "planner?since=expired", live, "", "").await)["reset"],
+            true
+        );
+        assert_eq!(
+            payload(&api(p, "GET", "journal?date=2026-03-08", live, "", "").await)["count"],
+            1
+        );
+        assert_eq!(
+            payload(&api(p, "GET", "journal", live, "", "").await)["entries"][0]["fields"]["wins"],
+            "private text"
+        );
+        assert_eq!(
+            payload(&api(p, "GET", "photos?date=2026-03-08", live, "", "").await)[0]["data"],
+            "/9j/AA=="
+        );
+        for bad in [
+            "photos",
+            "journal?date=2026-02-31",
+            "planner?offset=2",
+            "planner?since=a&since=b",
+            "journal?all=1",
+        ] {
+            assert!(api(p, "GET", bad, live, "", "")
+                .await
+                .starts_with("HTTP/1.1 400"));
+        }
+        assert!(api(p, "POST", "planner", live, "", "{}")
+            .await
+            .starts_with("HTTP/1.1 404"));
+        if role == pairing::Role::Full {
+            db::edit(
+                &mut c,
+                Edit {
+                    id,
+                    kind: "journal".into(),
+                    heads: vec![head],
+                    fields: Default::default(),
+                    deleted: true,
+                    resolve: false,
+                },
+            )
+            .unwrap();
+            assert_eq!(
+                payload(&api(p, "GET", &delta, live, "", "").await)["changes"],
+                json!([{"removed":id}])
+            );
+            assert_eq!(
+                payload(&api(p, "GET", "photos?date=2026-03-08", live, "", "").await),
+                json!(null)
+            );
+            assert!(api(
+                p,
+                "GET",
+                &format!("planner?at={cursor}&offset=1"),
+                live,
+                "",
+                ""
+            )
+            .await
+            .starts_with("HTTP/1.1 409"));
+            db::set(&c, "generation", "another").unwrap();
+            assert!(api(p, "GET", "planner", live, "", "")
+                .await
+                .starts_with("HTTP/1.1 401"));
+        }
+        pair.decide(Decision::RevokeAll).unwrap();
+        assert!(api(p, "GET", "planner", live, "", "")
+            .await
+            .starts_with("HTTP/1.1 401"));
+    }
+    host.stop(true).await;
+}
+
+#[test]
+fn page_long_history_and_measure_deltas() {
+    use crate::model::Event;
+    use serde_json::{json, Value};
+    use uuid::Uuid;
+    let (_dir, path) = planner();
+    let mut c = db::connect(&path).unwrap();
+    let reader = reader::Reader {
+        path,
+        generation: db::get(&c, "generation").unwrap(),
+        status: Default::default(),
+    };
+    let routine = Uuid::new_v4();
+    let device = Uuid::new_v4();
+    let tx = c.transaction().unwrap();
+    for n in 0..3650 {
+        let day = (chrono::NaiveDate::from_ymd_opt(2016, 1, 1).unwrap()
+            + chrono::Duration::days(n))
+        .to_string();
+        let record = Uuid::new_v5(
+            &Uuid::NAMESPACE_URL,
+            format!("check/{routine}{day}").as_bytes(),
+        );
+        db::insert(
+            &tx,
+            &Event {
+                schema: 1,
+                id: Uuid::new_v4(),
+                device,
+                record,
+                modified: n,
+                revision: 1,
+                parents: vec![],
+                kind: "check".into(),
+                fields: serde_json::from_value(json!({"date":day,"routine":routine,"done":"yes"}))
+                    .unwrap(),
+                deleted: false,
+            },
+            true,
+        )
+        .unwrap();
+    }
+    tx.commit().unwrap();
+    let read = |query: &str| reader.read("planner", query, pairing::Role::View).unwrap();
+    let mut query = String::new();
+    let mut count = 0;
+    let mut pages = vec![];
+    let since = loop {
+        let bytes = read(&query);
+        pages.push(bytes.len());
+        let page: Value = serde_json::from_slice(&bytes).unwrap();
+        let cursor = page["cursor"].as_str().unwrap();
+        count += page["changes"].as_array().unwrap().len();
+        if page["next"].is_null() {
+            break format!("since={cursor}");
+        }
+        query = format!("at={cursor}&offset={}", page["next"]);
+    };
+    assert_eq!(count, 3650);
+    assert!(pages.len() > 1);
+    let unchanged = read(&since).len();
+    db::edit(
+        &mut c,
+        crate::model::Edit {
+            id: routine,
+            kind: "routine".into(),
+            heads: vec![],
+            fields: serde_json::from_value(json!({"title":"Run"})).unwrap(),
+            deleted: false,
+            resolve: false,
+        },
+    )
+    .unwrap();
+    let added = read(&since);
+    let delta: Value = serde_json::from_slice(&added).unwrap();
+    assert_eq!(
+        delta["changes"][0]["fields"]["start"],
+        chrono::Local::now().date_naive().to_string()
+    );
+    println!(
+        "3650 checks {pages:?} bytes, unchanged {unchanged}, added routine {}",
+        added.len()
+    );
+}
+
+#[test]
+fn imports_and_compaction_preserve_the_reader_cursor_and_hide_sync_details() {
+    use crate::{
+        sync::{choose_compaction, reconcile},
+        tests::{change, setup},
+    };
+    let (dir, mut a, mut b, folder, id) = setup();
+    let reader = reader::Reader {
+        path: dir.path().join("devices/a"),
+        generation: db::get(&a, "generation").unwrap(),
+        status: Default::default(),
+    };
+    let read = |query: &str| {
+        let bytes = reader.read("planner", query, pairing::Role::View).unwrap();
+        let page: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert!(!page
+            .to_string()
+            .contains(&folder.to_string_lossy().to_string()));
+        assert!(page["sync"].get("error").is_none());
+        page
+    };
+    let initial = read("");
+    assert_eq!(initial["changes"][0]["fields"]["title"], "Summit");
+    let since = format!("since={}", initial["cursor"].as_str().unwrap());
+    choose_compaction(&mut a, true).unwrap();
+    assert_eq!(read(&since)["sync"]["compact"], "checking");
+    reconcile(&mut a).unwrap();
+    reconcile(&mut b).unwrap();
+    change(&mut b, id, "title", "Imported", false);
+    reconcile(&mut b).unwrap();
+    reconcile(&mut a).unwrap();
+    let delta = read(&since);
+    assert_eq!(delta["reset"], false);
+    assert_eq!(delta["changes"][0]["fields"]["title"], "Imported");
+    change(&mut b, id, "title", "Remote", false);
+    change(&mut a, id, "title", "Local", false);
+    reconcile(&mut b).unwrap();
+    reconcile(&mut a).unwrap();
+    assert_eq!(read(&since)["changes"][0]["conflict"], true);
 }

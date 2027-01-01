@@ -22,7 +22,15 @@ import {
   titles,
 } from "./store";
 import { eligible, routineStart } from "./history";
-import { ActiveGrid, activeGridGoal } from "./ActiveGrid";
+import {
+  todayAgenda,
+  dailyPlan,
+  byTargetDate,
+  prompts,
+  goalProgress,
+  activeGridGoal,
+} from "./agenda";
+import { ActiveGrid } from "./ActiveGrid";
 import { Landscape } from "./Landscape";
 export type Route =
   | "Today"
@@ -178,20 +186,11 @@ export function Today({
   palette: Palette;
 }) {
   const { of, today, edit, find } = useApp();
-  const goals = of("goal").filter((g) => !done(g));
-  const activeGoal = activeGridGoal(goals, goal);
-  const tasks = of("task")
-    .filter(
-      (t) =>
-        t.fields.date &&
-        (t.fields.date === today ||
-          (t.fields.date < today &&
-            (!done(t) || t.conflicts.length || t.fields.completed === today))),
-    )
-    .sort(byDate);
-  const open = tasks.filter((t) => !done(t) || t.conflicts.length);
-  const completed = tasks.filter((t) => done(t) && !t.conflicts.length);
-  const routines = of("routine").filter((r) => eligible(r, today, today));
+  const { goals, activeGoal, open, completed, routines } = todayAgenda(
+    of,
+    today,
+    goal,
+  );
   const journal = find(fresh("journal", { date: today }, today));
   const hasReflection = journal.heads.length > 0 && !journal.deleted;
   return (
@@ -266,10 +265,7 @@ export function Today({
 }
 export function Goal({ g, go }: { g: Row; go: Go }) {
   const { of, edit } = useApp();
-  const planned = of("step").filter(
-    (s) => s.fields.goal === g.id && !s.conflicts.length,
-  );
-  const count = planned.filter(done).length;
+  const { planned, count } = goalProgress(of, g);
   return (
     <div className="item goal">
       <button className="name" onClick={() => edit(g)}>
@@ -342,14 +338,6 @@ export function Goals({ go, goal }: { go: Go; goal: string }) {
     </>
   );
 }
-function byDate(a: Row, b: Row) {
-  return (a.fields.date || "").localeCompare(b.fields.date || "");
-}
-function byTargetDate(a: Row, b: Row) {
-  if (!a.fields.date || !b.fields.date)
-    return Number(!a.fields.date) - Number(!b.fields.date);
-  return byDate(a, b);
-}
 function CompletedTasks({ items }: { items: Row[] }) {
   if (!items.length) return null;
   return (
@@ -361,29 +349,7 @@ function CompletedTasks({ items }: { items: Row[] }) {
 }
 export function Plan() {
   const { of, today } = useApp();
-  const tasks = of("task").sort(byDate);
-  const groups: Record<string, Row[]> = {
-    Overdue: [],
-    Today: [],
-    Upcoming: [],
-    Unscheduled: [],
-  };
-  const completed: Row[] = [];
-  for (const task of tasks) {
-    if (done(task) && !task.conflicts.length) {
-      completed.push(task);
-      continue;
-    }
-    const date = task.fields.date;
-    const group = !date
-      ? "Unscheduled"
-      : date === today
-        ? "Today"
-        : date < today
-          ? "Overdue"
-          : "Upcoming";
-    groups[group].push(task);
-  }
+  const { groups, completed, tasks } = dailyPlan(of, today);
   return (
     <>
       <div className="line">
@@ -431,11 +397,6 @@ export function Journal() {
   );
   const selected = entries.find((r) => r.fields.date === day);
   const others = entries.filter((r) => r !== selected);
-  const prompts = [
-    ["wins", "What went well"],
-    ["notes", "What got in the way"],
-    ["next", "For tomorrow"],
-  ] as const;
   return (
     <>
       <div className="line">

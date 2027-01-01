@@ -1,5 +1,5 @@
-// This module has no app handle, database or filesystem access.
 use super::pairing::{now, Pairing, LIFETIME, PENDING};
+use super::reader::Reader;
 use cookie::{Cookie, SameSite};
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{
@@ -50,6 +50,7 @@ pub(super) async fn serve(
     listener: TcpListener,
     mut stop: oneshot::Receiver<()>,
     pairing: Option<Arc<Pairing>>,
+    reader: Reader,
 ) {
     let Ok(addr) = listener.local_addr() else {
         return;
@@ -68,11 +69,12 @@ pub(super) async fn serve(
             result = listener.accept(), if connections.len() < 16 => {
                 let Ok((socket, _)) = result else { break };
                 let pairing = pairing.clone();
+                let reader=reader.clone();
                 let expected = expected.clone();
                 connections.spawn(async move {
                     let mut http = http1::Builder::new();
                     http.keep_alive(false).max_buf_size(16 * 1024);
-                    let connection = http.serve_connection(TokioIo::new(socket), service_fn(|req| respond(req, &expected, pairing.as_deref())));
+                    let connection = http.serve_connection(TokioIo::new(socket), service_fn(|req| respond(req, &expected, pairing.as_deref(), &reader)));
                     let _ = timeout(Duration::from_secs(5), connection).await;
                 });
             }
@@ -137,6 +139,7 @@ async fn route(
     request: Request<Incoming>,
     expected: &str,
     pairing: Option<&Pairing>,
+    reader: &Reader,
 ) -> Result<Reply, StatusCode> {
     let (parts, body) = request.into_parts();
     let headers = &parts.headers;
@@ -146,7 +149,9 @@ async fn route(
     let path = parts.uri.path();
     if let Some(endpoint) = path.strip_prefix(API) {
         let pairing = pairing.ok_or(StatusCode::NOT_FOUND)?;
-        if parts.uri.query().is_some() || single(headers, "x-byteday")? != Some("1") {
+        let read =
+            parts.method == Method::GET && matches!(endpoint, "planner" | "journal" | "photos");
+        if (!read && parts.uri.query().is_some()) || single(headers, "x-byteday")? != Some("1") {
             return Err(StatusCode::FORBIDDEN);
         }
         let origin = single(headers, "origin")?;
@@ -181,6 +186,21 @@ async fn route(
         }
         let token = credential.as_ref().map(Cookie::value).unwrap_or_default();
         let time = now();
+        if read {
+            let (role, _, _) = pairing.session(token, time)?;
+            let reader = reader.clone();
+            let route = endpoint.to_owned();
+            let query = parts.uri.query().unwrap_or_default().to_owned();
+            let result = tokio::task::spawn_blocking(move || reader.read(&route, &query, role))
+                .await
+                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)??;
+            // Revocation and expiry can race a slow snapshot.
+            pairing.session(token, now())?;
+            return Ok(Response::builder()
+                .header(CONTENT_TYPE, "application/json")
+                .body(Full::new(Bytes::from(result)))
+                .unwrap());
+        }
         let response = match (parts.method, endpoint) {
             (Method::POST, "pair") => {
                 let label = browser(single(headers, "user-agent")?.unwrap_or_default());
@@ -218,16 +238,21 @@ async fn route(
     if !matches!(parts.method, Method::GET | Method::HEAD) {
         return Err(StatusCode::METHOD_NOT_ALLOWED);
     }
-    let (mime, content) = match path {
-        "/" => ("text/html; charset=utf-8", PAGE),
-        STYLE_PATH => ("text/css; charset=utf-8", STYLE),
-        SCRIPT_PATH => ("text/javascript; charset=utf-8", SCRIPT),
+    let (mime, content): (&str, &[u8]) = match path {
+        "/" => ("text/html; charset=utf-8", PAGE.as_bytes()),
+        STYLE_PATH => ("text/css; charset=utf-8", STYLE.as_bytes()),
+        SCRIPT_PATH => ("text/javascript; charset=utf-8", SCRIPT.as_bytes()),
+        "/manifest.webmanifest" => (
+            "application/manifest+json",
+            include_bytes!("../../../companion/public/manifest.webmanifest"),
+        ),
+        "/icon.png" => ("image/png", include_bytes!("../../icons/icon.png")),
         _ => return Err(StatusCode::NOT_FOUND),
     };
     let bytes = if parts.method == Method::HEAD {
         Bytes::new()
     } else {
-        Bytes::from_static(content.as_bytes())
+        Bytes::from_static(content)
     };
     Ok(Response::builder()
         .header(CONTENT_TYPE, mime)
@@ -240,8 +265,9 @@ async fn respond(
     req: Request<Incoming>,
     expected: &str,
     pairing: Option<&Pairing>,
+    reader: &Reader,
 ) -> Result<Reply, Infallible> {
-    let mut response = route(req, expected, pairing)
+    let mut response = route(req, expected, pairing, reader)
         .await
         .unwrap_or_else(|status| {
             let mut builder = Response::builder().status(status);
@@ -254,6 +280,6 @@ async fn respond(
     headers.insert("cache-control", "no-store".parse().unwrap());
     headers.insert("x-content-type-options", "nosniff".parse().unwrap());
     headers.insert("referrer-policy", "no-referrer".parse().unwrap());
-    headers.insert("content-security-policy","default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'".parse().unwrap());
+    headers.insert("content-security-policy","default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; manifest-src 'self'; font-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'".parse().unwrap());
     Ok(response)
 }
