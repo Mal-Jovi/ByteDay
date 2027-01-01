@@ -52,8 +52,22 @@ impl Directory {
         bytes: &[u8],
         check: impl Fn() -> Result<()>,
     ) -> Result<()> {
+        self.write(path, &format!("{id}.json"), bytes, false, check)
+    }
+
+    pub fn write(
+        &self,
+        path: &Path,
+        name: &str,
+        bytes: &[u8],
+        replace: bool,
+        check: impl Fn() -> Result<()>,
+    ) -> Result<()> {
+        ensure!(
+            Path::new(name).file_name() == Some(name.as_ref()),
+            "Invalid filename"
+        );
         check()?;
-        let name = format!("{id}.json");
         #[cfg(unix)]
         {
             use rustix::fs::{openat, unlinkat, AtFlags, Mode, OFlags};
@@ -70,16 +84,20 @@ impl Directory {
                 file.sync_all()?;
                 check()?;
                 self.verify(path)?;
+                if replace {
+                    rustix::fs::renameat(dir, &temp, dir, name)?;
+                    return Ok(());
+                }
                 #[cfg(any(target_vendor = "apple", target_os = "linux"))]
                 rustix::fs::renameat_with(
                     dir,
                     &temp,
                     dir,
-                    &name,
+                    name,
                     rustix::fs::RenameFlags::NOREPLACE,
                 )?;
                 #[cfg(not(any(target_vendor = "apple", target_os = "linux")))]
-                rustix::fs::linkat(dir, &temp, dir, &name, AtFlags::empty())?;
+                rustix::fs::linkat(dir, &temp, dir, name, AtFlags::empty())?;
                 Ok(())
             })();
             if result.is_err() || !cfg!(any(target_vendor = "apple", target_os = "linux")) {
@@ -95,8 +113,23 @@ impl Directory {
             file.write_all(bytes)?;
             file.as_file().sync_all()?;
             check()?;
-            file.persist_noclobber(path.join(name))?;
+            self.verify(path)?;
+            if replace {
+                file.persist(path.join(name))?;
+            } else {
+                file.persist_noclobber(path.join(name))?;
+            }
             Ok(())
         }
+    }
+
+    pub fn retire_revision(&self, path: &Path, id: Uuid) -> Result<()> {
+        self.verify(path)?;
+        let name = format!("{id}.json");
+        #[cfg(unix)]
+        rustix::fs::unlinkat(&self.0, name, rustix::fs::AtFlags::empty())?;
+        #[cfg(not(unix))]
+        std::fs::remove_file(path.join(name))?;
+        Ok(())
     }
 }

@@ -26,7 +26,7 @@ fn measure(count: usize) {
     fs::create_dir(d.path().join("devices")).unwrap();
     let path = d.path().join("devices/byteday.sqlite");
     let mut c = open(&path).unwrap();
-    configure(&mut c, "new", &cloud).unwrap();
+    legacy_folder(&mut c, "new", &cloud, "").unwrap();
     let mut last = Vec::<Event>::new();
     let device = Uuid::new_v4();
     let tx = write_transaction(&mut c).unwrap();

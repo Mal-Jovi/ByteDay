@@ -12,7 +12,7 @@ fn setup() -> (tempfile::TempDir, Connection, Connection, PathBuf, Uuid) {
     let mut a = open(&d.path().join("devices/a")).unwrap();
     let mut b = open(&d.path().join("devices/b")).unwrap();
     assert_ne!(get(&a, "device").unwrap(), get(&b, "device").unwrap());
-    configure(&mut a, "new", &folder).unwrap();
+    legacy_folder(&mut a, "new", &folder, "").unwrap();
     configure(&mut b, "connect", &folder).unwrap();
     let id = Uuid::new_v4();
     change(&mut a, id, "title", "Summit", false);
@@ -840,5 +840,6 @@ fn linked_marker_cannot_authorize_a_replacement_folder() {
 }
 mod benchmark;
 mod checkpoint;
+mod compact;
 mod privacy;
 mod runtime;

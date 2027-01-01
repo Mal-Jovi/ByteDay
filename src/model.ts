@@ -32,6 +32,7 @@ export type Row = {
 export type Snapshot = {
   development: boolean;
   encrypted: boolean;
+  compact?: "offer" | "checking" | "ready" | "skipped" | `${number}/${number}`;
   rows: Row[];
   ready: boolean;
   folder: string;

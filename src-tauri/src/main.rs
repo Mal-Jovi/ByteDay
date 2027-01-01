@@ -40,6 +40,7 @@ struct Snapshot {
     development: bool,
     ready: bool,
     encrypted: bool,
+    compact: String,
     folder: String,
     last: String,
     error: String,
@@ -75,6 +76,7 @@ fn snapshot(path: &Path, status: &Status, since: Option<i64>) -> Result<Snapshot
         development: DEVELOPMENT,
         ready: get(&c, "ready")? == "yes",
         encrypted: get(&c, "encrypted")? == "yes",
+        compact: sync::compact_status(&c)?,
         folder,
         last,
         error,
@@ -155,6 +157,20 @@ async fn action(
     let selected = match mode.as_str() {
         "sync" => {
             app.worker.request();
+            return Ok(true);
+        }
+        "compact" | "skip_compact" => {
+            let path = app.path.clone();
+            let upgrade = mode == "compact";
+            tauri::async_runtime::spawn_blocking(move || {
+                sync::choose_compaction(&mut connect(&path)?, upgrade)
+            })
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())?;
+            if upgrade {
+                app.worker.request();
+            }
             return Ok(true);
         }
         "local" => None,

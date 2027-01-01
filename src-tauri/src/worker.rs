@@ -70,6 +70,7 @@ struct Signals {
     pending: Mutex<Scan>,
     stopped: AtomicBool,
     rewatch: AtomicBool,
+    edits: AtomicBool,
 }
 impl Signals {
     fn signal(&self) {
@@ -128,6 +129,7 @@ impl Worker {
             pending: Mutex::new(Scan::full()),
             stopped: AtomicBool::new(false),
             rewatch: AtomicBool::new(false),
+            edits: AtomicBool::new(false),
         });
         let status = Arc::new(Status::default());
         let shared = signals.clone();
@@ -147,6 +149,7 @@ impl Worker {
         self.signals.signal();
     }
     pub fn changed(&self) {
+        self.signals.edits.store(true, Ordering::Release);
         self.signals.signal()
     }
     pub fn shutdown(&self) {
@@ -183,6 +186,7 @@ fn run(
     let mut binding = None;
     let mut cache = Reconciler::default();
     let mut next = Instant::now();
+    let mut retry_delay = Duration::from_secs(1);
     while !signals.stopped.load(Ordering::Acquire) {
         if next > Instant::now()
             && rx
@@ -192,9 +196,22 @@ fn run(
             if signals.stopped.load(Ordering::Acquire) {
                 break;
             }
-            // Coalesce bursts from providers and our own atomic publishes.
-            thread::sleep(Duration::from_millis(100));
-            let _ = rx.try_recv();
+            // Let a burst of committed autosaves travel in one pack. Cap the
+            // delay from the first edit, even when typing never stops.
+            let batch =
+                signals.edits.swap(false, Ordering::AcqRel) && cache.compact_files.is_some();
+            let until = Instant::now() + Duration::from_millis(if batch { 1800 } else { 100 });
+            while !signals.stopped.load(Ordering::Acquire)
+                && !signals.pending.lock().unwrap().full
+                && Instant::now() < until
+            {
+                if rx
+                    .recv_timeout(until.saturating_duration_since(Instant::now()))
+                    .is_err()
+                {
+                    break;
+                }
+            }
         }
         if signals.stopped.load(Ordering::Acquire) {
             break;
@@ -240,8 +257,16 @@ fn run(
             watcher = signals.watch(&current.folder).ok()
         }
         match cache.run(&mut c, &current, scan, &signals.stopped, report) {
-            Ok(()) => report(Phase::Synced),
+            Ok(()) => {
+                retry_delay = Duration::from_secs(1);
+                report(Phase::Synced)
+            }
             Err(err) => {
+                // A provider can deliver the marker before its files, with no
+                // usable follow-up notification. Retry briefly, then back off
+                // to the normal sweep cadence for a persistent problem.
+                next = next.min(Instant::now() + retry_delay);
+                retry_delay = (retry_delay * 2).min(Duration::from_secs(30));
                 let offline = err
                     .downcast_ref::<io::Error>()
                     .is_some_and(|e| e.kind() != io::ErrorKind::InvalidData);

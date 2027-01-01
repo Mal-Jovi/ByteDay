@@ -1,3 +1,4 @@
+mod compact;
 use crate::privacy::{Envelope, FolderCipher, Secret};
 pub use crate::scan::{Reconciler, Scan};
 use crate::worker::Phase;
@@ -22,6 +23,8 @@ struct Marker {
     workspace: Uuid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     proof: Option<Envelope>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    baseline: Option<compact::Baseline>,
 }
 fn atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let mut tmp = tempfile::Builder::new()
@@ -77,11 +80,45 @@ fn marker(folder: &Path) -> Result<Marker> {
         .context("Cannot read the ByteDay workspace. Check the folder and cloud availability.")?;
     let m: Marker = serde_json::from_slice(&bytes)?;
     ensure!(
-        matches!((m.schema, m.proof.is_some()), (1, false) | (2, true)),
+        matches!(
+            (m.schema, m.proof.is_some()),
+            (1 | 3, false) | (2 | 4, true)
+        ) && (m.baseline.is_none() || m.schema >= 3),
         "Unsupported or incomplete workspace marker"
     );
     Ok(m)
 }
+pub fn compact_status(c: &Connection) -> Result<String> {
+    let status = get(c, "compact_status")?;
+    if !get(c, "compact_request")?.is_empty() {
+        return Ok("checking".into());
+    }
+    if status.is_empty() && !get(c, "folder")?.is_empty() {
+        return Ok("offer".into());
+    }
+    Ok(status)
+}
+
+pub fn choose_compaction(c: &mut Connection, upgrade: bool) -> Result<()> {
+    let tx = write_transaction(c)?;
+    let generation = get(&tx, "generation")?;
+    ensure!(
+        !get(&tx, "folder")?.is_empty() && !generation.is_empty(),
+        "Connect a workspace first"
+    );
+    ensure!(
+        get(&tx, "compact_status")?.is_empty(),
+        "This folder is already compact"
+    );
+    if upgrade {
+        set(&tx, "compact_request", &generation)?;
+    } else {
+        set(&tx, "compact_status", "skipped")?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
 pub fn configure(c: &mut Connection, mode: &str, path: &Path) -> Result<()> {
     setup_folder(c, mode, path, "")
 }
@@ -91,6 +128,21 @@ fn account(c: &Connection, id: Uuid) -> Result<String> {
 }
 
 pub fn setup_folder(c: &mut Connection, mode: &str, path: &Path, code: &str) -> Result<()> {
+    setup_format(c, mode, path, code, true)
+}
+
+#[cfg(test)]
+pub fn legacy_folder(c: &mut Connection, mode: &str, path: &Path, code: &str) -> Result<()> {
+    setup_format(c, mode, path, code, false)
+}
+
+fn setup_format(
+    c: &mut Connection,
+    mode: &str,
+    path: &Path,
+    code: &str,
+    compact: bool,
+) -> Result<()> {
     let protected = matches!(mode, "secure" | "unlock");
     // Do potentially slow filesystem operations before reserving the SQLite writer.
     let generation = get(c, "generation")?;
@@ -122,7 +174,8 @@ pub fn setup_folder(c: &mut Connection, mode: &str, path: &Path, code: &str) -> 
                 None
             };
             let m = Marker {
-                schema: if protected { 2 } else { 1 },
+                schema: 1 + u8::from(protected) + 2 * u8::from(compact),
+                baseline: None,
                 workspace,
                 proof,
             };
@@ -150,7 +203,7 @@ pub fn setup_folder(c: &mut Connection, mode: &str, path: &Path, code: &str) -> 
             }
             m
         };
-        Some((m.workspace, folder))
+        Some((m.workspace, folder, m.schema >= 3))
     };
     let tx = write_transaction(c)?;
     ensure!(
@@ -158,7 +211,12 @@ pub fn setup_folder(c: &mut Connection, mode: &str, path: &Path, code: &str) -> 
         "Folder selection changed. Try again."
     );
     set(&tx, "generation", &Uuid::new_v4().to_string())?;
-    if let Some((id, folder)) = workspace {
+    set(&tx, "compact_request", "")?;
+    set(&tx, "compact_status", "")?;
+    if let Some((id, folder, packed)) = workspace {
+        if packed {
+            set(&tx, "compact_status", "checking")?;
+        }
         set(
             &tx,
             "folder_canonical",
@@ -276,7 +334,9 @@ impl Reconciler {
             *self = Self::default();
             self.generation = Some(binding.generation.clone());
         }
-        scan.full |= self.needs_verification();
+        let migrate =
+            get(c, "compact_request")? == binding.generation && !binding.generation.is_empty();
+        scan.full |= self.needs_verification() || migrate;
         let full = scan.full;
         // If a pass was interrupted or found invalid data, revisit all
         // unsettled histories and files before reporting success.
@@ -295,12 +355,15 @@ impl Reconciler {
         };
         let cipher = cipher.as_ref();
         let directory = crate::publication::Directory::open(folder)?;
+        let initial = marker(folder)?;
         let check = |c: &Connection| -> Result<()> {
             directory.verify(folder)?;
             let marker = marker(folder)?;
             ensure!(
                 marker.workspace.to_string() == binding.workspace
-                    && marker.proof.is_some() == binding.encrypted,
+                    && marker.proof.is_some() == binding.encrypted
+                    && marker.schema == initial.schema
+                    && marker.baseline == initial.baseline,
                 "Workspace identity changed. Reconnect through Settings."
             );
             if let (Some(cipher), Some(proof)) = (cipher, &marker.proof) {
@@ -309,6 +372,26 @@ impl Reconciler {
             binding.current(c, stopped)
         };
         check(c)?;
+        let session = compact::Session {
+            directory: &directory,
+            binding,
+            stopped,
+            cipher,
+            report: &report,
+            marker: &initial,
+        };
+        if session.marker.schema >= 3 {
+            session.run(c, &mut self.compact_files, all || !scan.paths.is_empty())?;
+            if full {
+                self.verified = Some(Instant::now());
+            }
+            self.retry = false;
+            return Ok(());
+        }
+        ensure!(
+            get(c, &session.pin_key())?.is_empty(),
+            "Compact sync marker missing. Wait for the correct workspace to download."
+        );
         // Compare known revisions while streaming a full verification so
         // the directory and SQLite need not both fit in memory twice.
         let mut seen: HashMap<Uuid, Event> = if all {
@@ -453,6 +536,11 @@ impl Reconciler {
             errors.len(),
             errors[0]
         );
+        if migrate {
+            report(Phase::Publishing);
+            session.migrate(c)?;
+            self.verified = None;
+        }
         self.retry = false;
         Ok(())
     }

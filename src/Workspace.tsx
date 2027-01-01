@@ -167,6 +167,15 @@ export function Settings({
             {d.last ? new Date(d.last).toLocaleString() : "—"}
           </small>
         )}
+        {d.folder && d.compact?.includes("/") && (
+          <small role="status">
+            {d.compact} devices verified the snapshot. Open the updated app on
+            the remaining devices to finish cleanup.
+          </small>
+        )}
+        {d.folder && d.compact === "checking" && !d.error && (
+          <small role="status">Verifying compact sync files…</small>
+        )}
         {d.error && (
           <p role="alert" className="accent">
             <WarningCircle /> {d.error}
