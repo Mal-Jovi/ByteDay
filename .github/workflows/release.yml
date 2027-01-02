@@ -38,6 +38,10 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: tsnet/go.sum
       - name: Check tagged version
         run: node -e "if ('v'+require('./src-tauri/tauri.conf.json').version !== process.env.GITHUB_REF_NAME) process.exit(1)"
       - run: rustup target add ${{ matrix.target }}
@@ -50,7 +54,7 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: ByteDay ${{ github.ref_name }}
           releaseDraft: true
-          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config src-tauri/updater.conf.json
+          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config src-tauri/tsnet.conf.json --config src-tauri/updater.conf.json
 
   publish:
     needs: build
@@ -74,4 +78,16 @@ jobs:
           gh release download "$GITHUB_REF_NAME" -D "$dir" -p latest.json -p '*.app.tar.gz' -p '*-setup.exe' -p '*.sig'
           gh release view "$GITHUB_REF_NAME" --json assets,isDraft,tagName > "$dir/release.json"
           node scripts/check-release.mjs "$dir" "$dir/release.json" "$GITHUB_REF_NAME"
-          gh release edit "$GITHUB_REF_NAME" --draft=false
+          # Inspect the helper in each verified package, including the NSIS payload.
+          tar -xOzf "$dir/ByteDay_aarch64.app.tar.gz" ByteDay.app/Contents/MacOS/byteday-tsnet > "$dir/arm64"
+          tar -xOzf "$dir/ByteDay_x64.app.tar.gz" ByteDay.app/Contents/MacOS/byteday-tsnet > "$dir/x64"
+          7z x -tNsis -so "$dir/ByteDay_${GITHUB_REF_NAME#v}_x64-setup.exe" byteday-tsnet.exe > "$dir/win64"
+          file -b "$dir/arm64" | grep -E 'Mach-O 64-bit.*arm64'
+          file -b "$dir/x64" | grep -E 'Mach-O 64-bit.*x86_64'
+          file -b "$dir/win64" | grep -E 'PE32\+.*x86-64'
+          commit_message=$(git log -1 --format=%B)
+          if [[ "$commit_message" == *'[draft release]'* ]]; then
+            echo "Signed production packages verified. Leaving the release in draft."
+          else
+            gh release edit "$GITHUB_REF_NAME" --draft=false
+          fi
