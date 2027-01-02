@@ -1381,6 +1381,25 @@ label .dropdown-trigger {
 .companion-address label {
   margin-top: 0;
 }
+.companion-placeholder {
+  color: var(--accent);
+  border-radius: 8px;
+  background: radial-gradient(circle, var(--edge) 1.5px, transparent 1.6px)
+    center / 14px 14px var(--paper);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .companion-scan {
+    animation: companion-scan 1.6s ease-in-out infinite alternate;
+  }
+  @keyframes companion-scan {
+    from {
+      transform: translateY(-56px);
+    }
+    to {
+      transform: translateY(56px);
+    }
+  }
+}
 .companion-browser {
   display: grid;
   gap: 8px;

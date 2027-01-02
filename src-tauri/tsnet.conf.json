@@ -1,0 +1,11 @@
+{
+  "build": {
+    "features": ["tsnet"],
+    "beforeBuildCommand": "node scripts/build-tsnet.mjs && npm run build:desktop",
+    "beforeDevCommand": "node scripts/build-tsnet.mjs && npm run dev:desktop"
+  },
+  "bundle": {
+    "externalBin": ["binaries/byteday-tsnet"]
+  }
+}
+
